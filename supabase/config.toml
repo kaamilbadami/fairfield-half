@@ -2,3 +2,8 @@
 # Production settings remain managed in the Supabase dashboard.
 # Production migrations are deployed by the connected GitHub integration.
 project_id = "fairfield-half"
+
+[functions.fairfield-strava]
+# Public callback/webhook/cron routes authenticate within the handler; user routes validate Supabase JWTs with Auth.
+verify_jwt = false
+entrypoint = "./functions/fairfield-strava/index.ts"
