@@ -45,6 +45,7 @@ export async function auth(action,email,password){
 export async function resetPassword(email){await request("/auth/v1/recover",{email});}
 export async function signOut(){if(connected){try{await request("/auth/v1/logout",{},true)}catch{}setSession(null);}}
 const rpc=(name,args)=>request("/rest/v1/rpc/"+name,args,true);
+export async function getSchemaVersion(){try{return await rpc("fairfield_schema_version",{});}catch(e){if(/fairfield_schema_version/.test(e.message)&&/schema cache|could not find/i.test(e.message))return null;throw e;}}
 function seed(){
  const w=weekStart(), today=localDate(), n=moveDate(w,1), prior=n>today?w:n;
  const members=[{user_id:"me",name:"You"},{user_id:"d1",name:"Runner 2"},{user_id:"d2",name:"Runner 3"},{user_id:"d3",name:"Runner 4"},{user_id:"d4",name:"Runner 5"}];
