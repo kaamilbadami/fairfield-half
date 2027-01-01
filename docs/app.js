@@ -1,6 +1,6 @@
 import * as db from "./backend.js";
 import {release,fetchRelease,compareRelease,databaseStatus} from "./updates.js";
-import {localDate,moveDate,weekStart,weekEnd,weekLabel,shortDate,daysUntilRace,getProgress,numberFmt,initials,PALETTE,accountStart,firstTrackingWeek,trackingDays,trackingWeekLabel,validateActivity,getPersonalProgress} from "./model.js";
+import {localDate,moveDate,weekStart,weekEnd,weekLabel,shortDate,daysUntilRace,getProgress,numberFmt,initials,PALETTE,accountStart,firstTrackingWeek,trackingDays,trackingWeekLabel,validateActivity,getPersonalProgress,onboardingStage,validateManualCheckIn} from "./model.js";
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[x]);
 const icons={
@@ -21,7 +21,7 @@ const icons={
 };
 const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+(icons[k]||icons.activity)+'</svg>';
 document.querySelectorAll("[data-icon]").forEach(e=>e.innerHTML=icon(e.dataset.icon));
-let snapshot=null,view="home",selectedWeek=weekStart(),authMode="signin",crewMode="create",busy=false,toastTimer,modalKind="run",modalId=null;
+let snapshot=null,view="home",selectedWeek=weekStart(),authMode="signin",crewMode="create",busy=false,toastTimer,modalKind="lift",modalId=null;
 const RELOAD_KEY="fairfield-app-reload-v1";
 try{
  const saved=JSON.parse(sessionStorage.getItem(RELOAD_KEY)||"null");
@@ -33,11 +33,12 @@ try{
 }catch{}
 let personalSync=null,stravaBusy=false,stravaError="",syncOwner=null,stravaGeneration=0;
 const nowWeek=()=>weekStart();
+const stage=()=>onboardingStage(snapshot,personalSync,syncOwner,db.connected);
 const ownProgress=()=>getPersonalProgress(snapshot,snapshot.me,selectedWeek,personalSync);
 function clearPrivateSync(){personalSync=null;syncOwner=null;stravaError="";stravaGeneration++;stravaBusy=false;}
 function renderPrivateIfSafe(){if(snapshot?.crew&&!busy&&!$("#dialog").open)render();}
 async function refreshStrava(force=false){
- if(!db.connected||!snapshot?.crew||stravaBusy)return;
+ if(!db.connected||!snapshot?.crew||stravaBusy||busy)return;
  const owner=snapshot.me,week=selectedWeek,generation=++stravaGeneration;
  if(syncOwner!==owner){personalSync=null;syncOwner=owner;}
  stravaBusy=true;stravaError="";
@@ -50,24 +51,32 @@ async function refreshStrava(force=false){
    if(generation!==stravaGeneration||snapshot?.me!==owner)return;
    personalSync={...result,ready:result.synced===true||week===nowWeek()&&!!result.lastSync};
   }
- }catch(e){if(generation===stravaGeneration)stravaError=e.message;}
+ }catch(e){
+  if(generation===stravaGeneration){
+   stravaError=e.message;
+   // A failed sync can mean authorization was revoked and the server removed
+   // the connection. Recheck status rather than keeping a stale connected flag.
+   try{const current=await db.strava("status",week);if(generation===stravaGeneration&&snapshot?.me===owner)personalSync={...current,ready:current.connected&&week===nowWeek()&&!!current.lastSync};}catch{}
+  }
+ }
  finally{
-  if(generation===stravaGeneration){stravaBusy=false;renderPrivateIfSafe();if(snapshot?.me===owner&&selectedWeek!==week)refreshStrava();}
+  if(generation===stravaGeneration){stravaBusy=false;if(personalSync?.connected===false&&$("#dialog").open)closeDialog();renderPrivateIfSafe();if(snapshot?.me===owner&&selectedWeek!==week)refreshStrava();}
  }
 }
 async function stravaAction(action){
  if(stravaBusy||busy||!snapshot?.crew)return;
- const owner=snapshot.me,week=selectedWeek,generation=++stravaGeneration;stravaBusy=true;stravaError="";
+ const owner=snapshot.me,week=selectedWeek,generation=++stravaGeneration;stravaBusy=true;stravaError="";syncOwner=owner;renderPrivateIfSafe();
  try{
   if(action==="begin"){
    const data=await db.strava("begin",week),url=new URL(data.url);
+   if(generation!==stravaGeneration||snapshot?.me!==owner)return;
    if(url.origin!=="https://www.strava.com"||url.pathname!=="/oauth/authorize")throw new Error("Invalid authorization URL");
    location.assign(url.href);return;
   }
   const data=await db.strava(action,week);
   if(generation!==stravaGeneration||snapshot?.me!==owner)return;
   personalSync={...data,ready:!data.connected||week===nowWeek()&&!!data.lastSync||data.synced===true};
-  if(action==="disconnect")toast("Strava disconnected");
+  if(action==="disconnect"){view="home";toast("Strava disconnected. Reconnect to continue.");}
   else toast("Strava updated");
  }catch(e){if(generation===stravaGeneration){stravaError=e.message;toast(e.message,true);}}
  finally{if(generation===stravaGeneration){stravaBusy=false;renderPrivateIfSafe();if(snapshot?.me===owner&&selectedWeek!==week)refreshStrava();}}
@@ -77,7 +86,7 @@ function stravaSettings(){
  const connected=personalSync?.connected,last=personalSync?.lastSync,ready=personalSync?.webhookReady;
  const detail=connected?(last?"Last synced "+new Date(last).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"Waiting for first sync"):"Connect once to automatically track runs, including manual Strava entries.";
  return '<section class="card stack"><div class="row between"><h2>Strava</h2><span class="pill'+(connected?"":" pending")+'">'+(stravaBusy?"Checking…":connected?"Connected":personalSync?"Not connected":"Not verified")+'</span></div><p class="hint">'+esc(detail)+'</p><p class="hint">Only you can see imported runs and synced mileage. Read-only access; no routes or heart rate stored. Disconnect to delete imported data.</p>'+(stravaError?'<p class="hint">'+esc(stravaError)+'</p>':"")+
- (connected?'<div class="row wrap">'+(ready?button("Sync now","strava-sync","button compact ghost"):personalSync.canSetup?button("Finish sync setup","strava-setup","button compact primary"):"")+button("Disconnect","strava-disconnect","button compact danger")+'</div>'+(!ready?'<p class="hint">Background syncing is not ready yet.</p>':""):button("Connect Strava","strava-connect","button primary"))+
+ (connected?'<div class="row wrap">'+(ready?button("Sync now","strava-sync","button compact ghost"):personalSync.canSetup?button("Finish sync setup","strava-setup","button compact primary"):"")+button("Disconnect","strava-disconnect","button compact danger")+'</div>'+(!ready?'<p class="hint">Background syncing is not ready yet.</p>':""):stravaBusy?'<button class="button primary" disabled>Checking…</button>':stage()==="checking"?button("Try again","strava-retry","button primary"):button("Connect Strava","strava-connect","button primary"))+
  '<a class="small" href="./privacy.html">Data & privacy</a> <a class="small" href="https://www.strava.com/settings/apps" target="_blank" rel="noopener">Manage Strava permissions</a></section>';
 }
 function stravaPersonalLog(){
@@ -125,7 +134,7 @@ function crewCard(){return '<section class="card stack"><div class="section-head
 function feedCard(n=5){const acts=sortedActs().slice(0,n);return '<section class="card stack"><div class="section-head"><h2>Recent check-ins</h2>'+button("All activity","activity","button compact ghost")+'</div><div class="feed-list">'+(acts.length?acts.map(feedItem).join(""):empty("No activity yet."))+'</div></section>'}
 function home(){
  const p=ownProgress(),days=daysUntilRace();
- return '<div class="section-head"><div><h1>Hi, '+esc(me()?.name||"there")+'</h1></div>'+button(personalSync?.connected?"Log lift / rest":"Log activity","log","button primary","plus")+'</div>'+
+ return '<div class="section-head"><div><h1>Hi, '+esc(me()?.name||"there")+'</h1></div>'+button("Log lift / rest","log","button primary","plus")+'</div>'+
  '<section class="hero"><div><div class="small-label">Race day</div><h2>Fairfield Half</h2><p>Sunday, June 6, 2027 · Fairfield, CT</p></div><div class="countdown"><strong>'+days+'</strong><span>Days to go</span></div></section>'+
  '<div class="section-head"><div><h2>Your week</h2><p class="sub">'+(selectedWeek===nowWeek()?"Current training week":"Selected training week")+'</p></div>'+dateSelector()+'</div>'+
  '<div class="stat-grid">'+stat("run",p)+stat("lift",p)+'</div>'+
@@ -140,10 +149,10 @@ function crew(){
 }
 function activity(){
  const all=sortedActs(),mine=all.filter(a=>a.user_id===snapshot.me);
- return '<div class="section-head"><div><h1>Activity</h1></div>'+button(personalSync?.connected?"Log lift / rest":"Log activity","log","button primary","plus")+'</div>'+
+ return '<div class="section-head"><div><h1>Activity</h1></div>'+button("Log lift / rest","log","button primary","plus")+'</div>'+
  stravaPersonalLog()+
- '<div class="section-head"><h2>Your manual log</h2><span class="muted small">'+mine.length+' check-ins</span></div>'+
- '<div class="stack">'+(mine.length?mine.map(a=>'<article class="history-item"><div class="history-symbol '+esc(a.kind)+'">'+icon(a.kind)+'</div><div class="spacer"><strong>'+esc(actText(a))+'</strong><p class="muted small">'+esc(shortDate(a.activity_date,{weekday:"short",month:"short",day:"numeric"}))+(a.note?" · "+esc(a.note):"")+'</p></div><button class="icon-button" data-action="edit-activity" data-id="'+esc(a.id)+'" aria-label="Edit activity">'+icon("edit")+'</button></article>').join(""):empty("No activity logged yet."))+'</div>'+
+ '<div class="section-head"><h2>Your check-ins</h2><span class="muted small">'+mine.length+' check-ins</span></div>'+
+ '<div class="stack">'+(mine.length?mine.map(a=>'<article class="history-item"><div class="history-symbol '+esc(a.kind)+'">'+icon(a.kind)+'</div><div class="spacer"><strong>'+esc(actText(a))+'</strong><p class="muted small">'+esc(shortDate(a.activity_date,{weekday:"short",month:"short",day:"numeric"}))+(a.note?" · "+esc(a.note):"")+'</p></div><button class="icon-button" data-action="edit-activity" data-id="'+esc(a.id)+'" aria-label="'+(a.kind==="run"?"View saved run":"Edit activity")+'">'+icon("edit")+'</button></article>').join(""):empty("No activity logged yet."))+'</div>'+
  '<section class="card stack"><h2>Group activity</h2><div class="feed-list">'+(all.length?all.map(feedItem).join(""):empty("Your group has no activity yet."))+'</div></section>';
 }
 let updateState="checking",schemaState="unknown",latestRelease=release,updateCheck=null,schemaCheck=null,reloading=false;
@@ -173,7 +182,7 @@ async function checkUpdates(checkDatabase=false){
  }
 }
 function canRefreshApp(automatic){
- if(busy||$("#dialog").open||document.hidden||!navigator.onLine)return false;
+ if(busy||stravaBusy||$("#dialog").open||document.hidden||!navigator.onLine)return false;
  if(automatic){
   if(!snapshot?.crew||document.activeElement?.matches("input,textarea,select,[contenteditable=true]"))return false;
   try{
@@ -199,10 +208,11 @@ function updateSettings(){
  return '<section class="card stack"><h2>App updates</h2><div class="row between"><span class="muted small">This version</span><strong class="small">'+esc(stamp)+'</strong></div><div class="row between"><span class="muted small">App status</span><strong class="small" id="app-update-status">'+updateLabels[updateState]+'</strong></div><div class="row between"><span class="muted small">Database status</span><strong class="small" id="database-update-status">'+schemaLabels[schemaState]+'</strong></div><div class="row wrap"><button class="button compact ghost" id="check-updates-button" data-action="check-updates">Check for updates</button><button class="button compact primary hidden" id="refresh-app-button" data-action="refresh-app">Refresh app</button></div></section>';
 }
 function settings(){
- return '<div><h1>Settings</h1></div>'+
+ const pending=stage()!=="ready";
+ return '<div><h1>Settings</h1></div>'+(pending?'<section class="card stack"><p class="hint">Finish setup to use the training dashboard.</p>'+button("Continue setup","continue-setup","button primary")+'</section>':"")+
  '<section class="card stack"><h2>Profile</h2><div class="row">'+avatar(snapshot.me)+'<div class="spacer"><strong>'+esc(me()?.name)+'</strong><p class="muted small">'+esc(snapshot.crew.name)+'</p></div>'+button("Edit name","name","button compact ghost")+'</div></section>'+
- '<section class="card stack"><h2>Your training</h2><p class="hint">Set and edit your weekly running and lifting goals.</p>'+dateSelector()+button("Edit selected week","goals","button","edit")+'</section>'+
- '<section class="card stack"><h2>Invite friends</h2><p class="hint">Only signed-in members who join with the invite code can see shared data.</p>'+button("Group invite","invite","button","copy")+'</section>'+
+ (pending?"":'<section class="card stack"><h2>Your training</h2><p class="hint">Set and edit your weekly running and lifting goals.</p>'+dateSelector()+button("Edit selected week","goals","button","edit")+'</section>')+
+ (pending?"":'<section class="card stack"><h2>Invite friends</h2><p class="hint">Only signed-in members who join with the invite code can see shared data.</p>'+button("Group invite","invite","button","copy")+'</section>')+
  '<section class="card stack"><h2>Install the app</h2>'+(installed()?'<p class="hint">You are using the home screen app.</p>':'<div class="install-instructions"><div><strong>iPhone:</strong> Open this link in Safari, tap Share, then Add to Home Screen.</div><div><strong>Android:</strong> Open in Chrome, tap the menu, then Install app or Add to Home screen.</div></div>')+'</section>'+
  stravaSettings()+updateSettings()+
  '<section class="card stack"><h2>'+(!db.connected?"Demo mode":"Account")+'</h2><p class="hint">'+(!db.connected?"Example data is saved on this device only. Group sharing is not enabled until the backend is connected.":"Training records are private to your group.")+'</p>'+(!db.connected?button("Reset demo","reset-demo","button danger"):button("Sign out","signout","button danger"))+'</section>';
@@ -215,11 +225,21 @@ function crewSetup(){
  const create=crewMode==="create",invite=new URLSearchParams(location.search).get("join")||"";
  return '<div class="auth-wrap"><section class="card form-card stack"><h1>Join or create a group</h1><p class="muted">Start a group or use the code someone sent you.</p><div class="tabs"><button data-action="crew-create" class="'+(create?"selected":"")+'">Create group</button><button data-action="crew-join" class="'+(!create?"selected":"")+'">Join group</button></div><form id="crew-form" class="form"><label>Your display name<input name="name" required maxlength="40" placeholder="First name"></label>'+(create?'<label>Group name<input name="crew" required maxlength="40" value="Fairfield Half"></label>':'<label>Invite code<input name="code" required maxlength="32" value="'+esc(invite)+'" placeholder="Paste code"></label>')+'<div class="error" id="form-error"></div><button class="button primary" type="submit">'+(create?"Create group":"Join group")+'</button></form>'+button("Sign out","signout","button ghost")+'</section></div>';
 }
+function onboardingPage(step){
+ const needsGoals=step==="goals",checking=step==="checking";
+ const title=needsGoals?"Set your weekly goals":checking?"Checking Strava":"Connect Strava";
+ const content=needsGoals?'<p class="hint">Choose your own running and lifting targets for '+esc(trackingWeekLabel(nowWeek(),myStart()))+'. You can change them anytime.</p>'+button("Set goals","initial-goals","button primary"):
+ checking?'<p class="hint">'+(stravaError?"Could not verify your connection. Try again.":"Checking your account…")+'</p>'+(stravaError?button("Try again","strava-retry","button primary"):""):
+ '<p class="hint">Connect your Strava account to continue. Runs, including manual entries in Strava, will sync automatically. You can use a free Strava account.</p><p class="hint">Your synced runs and mileage are visible only to you. Fairfield Half requests read-only access.</p>'+(stravaBusy?'<button class="button primary" disabled>Connecting…</button>':button("Connect Strava","strava-connect","button primary"))+'<a class="small" href="./privacy.html">Data & privacy</a>';
+ return '<div class="auth-wrap"><section class="card form-card stack"><h1>'+title+'</h1>'+content+(stravaError?'<p class="hint">'+esc(stravaError)+'</p>':"")+button("Settings","setup-settings","button ghost")+button("Sign out","signout","button ghost")+'</section></div>';
+}
 function render(){
- const logged=!!snapshot?.crew;document.body.classList.toggle("anon",!logged);
- $("#mobile-nav").classList.toggle("hidden",!logged);
+ const logged=!!snapshot?.crew,step=stage(),gated=logged&&step!=="ready"&&view!=="settings";
+ document.body.classList.toggle("anon",!logged||gated);
+ $("#mobile-nav").classList.toggle("hidden",!logged||gated);
  if(!logged){notice("");$("#main").innerHTML=snapshot?crewSetup():authPage();return}
  if(firstWeek()&&selectedWeek<firstWeek())selectedWeek=firstWeek();
+ if(gated){notice("");$("#main").innerHTML=onboardingPage(step);renderUpdateStatus();return;}
  $("#connection").textContent=db.connected?"":"Demo";$("#connection").classList.toggle("demo",!db.connected);$("#connection").classList.toggle("hidden",db.connected);
  $("#profile-button").textContent=initials(me()?.name);
  $("#page-label").textContent={home:"Overview",crew:"Group",activity:"Activity",settings:"Settings"}[view]||"Overview";
@@ -228,18 +248,24 @@ function render(){
  const page={home,crew,activity,settings}[view]||home;
  $("#main").innerHTML=page();renderUpdateStatus();
 }
-function setView(v){if(!snapshot?.crew)return;if(v==="log"){openLog();return}view=v;render();if(v==="settings"){checkUpdates(true);refreshStrava();}window.scrollTo({top:0,behavior:"instant"});}
+function setView(v){if(!snapshot?.crew)return;if(stage()!=="ready"&&v!=="settings"){view="home";render();return;}if(v==="log"){openLog();return}view=v;render();if(v==="settings"){checkUpdates(true);refreshStrava();}window.scrollTo({top:0,behavior:"instant"});}
 function dialog(title,content){$("#dialog-content").innerHTML='<div class="section-head"><h2>'+esc(title)+'</h2><button class="icon-button" data-action="close" aria-label="Close">'+icon("x")+'</button></div>'+content;const d=$("#dialog");if(!d.open)d.showModal();}
 function closeDialog(){if($("#dialog").open)$("#dialog").close();}
 function openGoals(){
+ if(!["goals","ready"].includes(stage()))return;
  const p=getProgress(snapshot,snapshot.me,selectedWeek),prev=getProgress(snapshot,snapshot.me,moveDate(selectedWeek,-7));
  dialog("Set weekly goals",'<form class="form" id="goal-form"><p class="hint">'+esc(displayWeek())+' · Choose targets for the displayed dates. Enter zero when you have no target for that activity.</p><div class="goal-inputs"><label>Running miles<input name="miles" type="number" min="0" max="300" step=".01" required value="'+esc(p.runGoal??"")+'" placeholder="Miles"></label><label>Lift sessions<input name="lifts" type="number" min="0" max="21" step="1" required value="'+esc(p.liftGoal??"")+'" placeholder="Sessions"></label></div>'+(prev.target?button("Copy last week's goals","copy-goals","button ghost"):"")+'<div class="error" id="form-error"></div><button type="submit" class="button primary">Save goals</button></form>');
 }
 function openLog(id=null){
+ if(stage()!=="ready"){view="home";render();return;}
  const existing=id?snapshot.activities.find(a=>a.id===id&&a.user_id===snapshot.me):null;
- if(id&&!existing)return;modalId=id;modalKind=existing?.kind||(personalSync?.connected?"lift":"run");
- const option=k=>'<button type="button" class="checkin-option'+(modalKind===k?" selected":"")+'" data-action="kind" data-kind="'+k+'">'+icon(k)+({run:"Run",lift:"Lift",rest:"Rest day"})[k]+'</button>';
- dialog(existing?"Edit activity":personalSync?.connected?"Log lift or rest":"Log activity",'<form id="log-form" class="form">'+(personalSync?.connected&&!existing?'<p class="hint">Runs sync automatically from Strava, including manual entries there.</p>':"")+'<div class="checkin-options">'+(personalSync?.connected&&!existing?["lift","rest"]:["run","lift","rest"]).map(option).join("")+'</div><label id="miles-label" class="'+(modalKind!=="run"?"hidden":"")+'">Distance (miles)<input name="miles" type="number" min=".01" max="150" step=".01" '+(modalKind==="run"?"required":"")+' value="'+esc(existing?.kind==="run"?existing.miles:"")+'" placeholder="0.0" inputmode="decimal"></label><label id="lift-title-label" class="'+(modalKind!=="lift"?"hidden":"")+'">Workout title (optional)<input name="title" maxlength="60" value="'+esc(existing?.kind==="lift"?existing.title||"":"")+'" placeholder="Upper, lower, push, pull…"></label><label>Date<input type="date" name="date" value="'+esc(existing?.activity_date||localDate())+'" min="'+esc(myStart()||"")+'" max="'+localDate()+'" required></label><label>Note (optional)<textarea name="note" rows="2" maxlength="180" placeholder="How did it go?">'+esc(existing?.note||"")+'</textarea></label><div class="error" id="form-error"></div><button class="button primary" type="submit">'+(existing?"Save changes":"Save activity")+'</button>'+(existing?button("Delete check-in","delete-confirm","button danger"):"")+'</form>');
+ if(id&&!existing)return;modalId=id;
+ if(existing?.kind==="run"){
+  dialog("Saved run",'<p class="hint">'+esc(actText(existing))+' · '+esc(shortDate(existing.activity_date))+'</p>'+(existing.note?'<p>'+esc(existing.note)+'</p>':"")+'<p class="hint">This is a previously logged manual run. New runs are tracked through Strava.</p>'+button("Delete check-in","delete-confirm","button danger"));return;
+ }
+ modalKind=existing?.kind||"lift";
+ const option=k=>'<button type="button" class="checkin-option'+(modalKind===k?" selected":"")+'" data-action="kind" data-kind="'+k+'">'+icon(k)+({lift:"Lift",rest:"Rest day"})[k]+'</button>';
+ dialog(existing?"Edit activity":"Log lift or rest",'<form id="log-form" class="form">'+(!existing?'<p class="hint">Runs sync automatically from Strava, including manual entries there.</p>':"")+'<div class="checkin-options" style="grid-template-columns:repeat(2,1fr)">'+["lift","rest"].map(option).join("")+'</div><label id="lift-title-label" class="'+(modalKind!=="lift"?"hidden":"")+'">Workout title (optional)<input name="title" maxlength="60" value="'+esc(existing?.kind==="lift"?existing.title||"":"")+'" placeholder="Upper, lower, push, pull…"></label><label>Date<input type="date" name="date" value="'+esc(existing?.activity_date||localDate())+'" min="'+esc(myStart()||"")+'" max="'+localDate()+'" required></label><label>Note (optional)<textarea name="note" rows="2" maxlength="180" placeholder="How did it go?">'+esc(existing?.note||"")+'</textarea></label><div class="error" id="form-error"></div><button class="button primary" type="submit">'+(existing?"Save changes":"Save activity")+'</button>'+(existing?button("Delete check-in","delete-confirm","button danger"):"")+'</form>');
 }
 function openInvite(){
  const code=snapshot.crew.invite_code;
@@ -247,7 +273,7 @@ function openInvite(){
  dialog("Invite friends",'<p class="hint">Send this code to your friends. They can create an account, then join your group.</p><div class="invite-code">'+esc(code)+'</div>'+button("Copy invite link","copy-invite","button primary","copy")+button("Copy code only","copy-code","button ghost","copy"));
 }
 async function mutation(fn,success,close=true){
- if(busy)return;busy=true;try{snapshot=await fn();if(close)closeDialog();render();toast(success);}catch(e){const err=$("#form-error");if(err)err.textContent=e.message;else toast(e.message,true);}finally{busy=false;}
+ if(busy)return;busy=true;const hadGroup=!!snapshot?.crew;try{snapshot=await fn();if(close)closeDialog();render();toast(success);}catch(e){const err=$("#form-error");if(err)err.textContent=e.message;else toast(e.message,true);}finally{busy=false;if(!hadGroup&&snapshot?.crew){view="home";render();refreshStrava();}}
 }
 async function refresh(showToast=false){
  try{if(busy)return;const result=await db.getSnapshot();if(snapshot?.me!==result?.me)clearPrivateSync();snapshot=result;render();if(snapshot?.crew)refreshStrava();if(showToast)toast("Group updated");}catch(e){if(snapshot)toast(e.message,true);else{document.body.classList.add("anon");$("#main").innerHTML='<section class="card form-card stack"><h1>Connection issue</h1><p class="hint">'+esc(e.message)+'</p>'+button("Try again","retry","button primary")+button("Sign out","signout","button ghost")+'</section>';}}
@@ -264,6 +290,10 @@ document.addEventListener("click",async e=>{
  case "prev-week":if(canGoBack()){selectedWeek=moveDate(selectedWeek,-7);render();refreshStrava();}break;
  case "next-week":selectedWeek=moveDate(selectedWeek,7);render();refreshStrava();break;
  case "strava-connect":await stravaAction("begin");break;
+ case "strava-retry":await refreshStrava();break;
+ case "setup-settings":setView("settings");break;
+ case "continue-setup":view="home";render();if(stage()==="checking")refreshStrava();break;
+ case "initial-goals":if(stage()==="goals"){selectedWeek=nowWeek();openGoals();}break;
  case "strava-sync":await refreshStrava(true);break;
  case "strava-setup":await stravaAction("setup-webhook");break;
  case "strava-disconnect":if(confirm("Disconnect Strava and remove your imported runs? Your manual activities will remain."))await stravaAction("disconnect");break;
@@ -271,7 +301,7 @@ document.addEventListener("click",async e=>{
  case "copy-goals":{const p=getProgress(snapshot,snapshot.me,moveDate(selectedWeek,-7));if(p.target){$("#goal-form").elements.miles.value=p.runGoal;$("#goal-form").elements.lifts.value=p.liftGoal;}break}
  case "log":openLog();break;
  case "edit-activity":openLog(id);break;
- case "kind":modalKind=b.dataset.kind;document.querySelectorAll(".checkin-option").forEach(x=>x.classList.toggle("selected",x===b));$("#miles-label").classList.toggle("hidden",modalKind!=="run");$("#log-form").elements.miles.required=modalKind==="run";$("#lift-title-label").classList.toggle("hidden",modalKind!=="lift");break;
+ case "kind":if(!["lift","rest"].includes(b.dataset.kind))break;modalKind=b.dataset.kind;document.querySelectorAll(".checkin-option").forEach(x=>x.classList.toggle("selected",x===b));$("#lift-title-label").classList.toggle("hidden",modalKind!=="lift");break;
  case "close":closeDialog();break;
  case "delete-confirm":dialog("Delete check-in?",'<p class="hint">This will remove the activity from your log and your group activity.</p>'+button("Delete","delete","button danger")+button("Cancel","close","button ghost"));break;
  case "delete":await mutation(()=>db.deleteActivity(modalId),"Check-in deleted");break;
@@ -285,15 +315,15 @@ document.addEventListener("click",async e=>{
  case "crew-create":crewMode="create";render();break;
  case "crew-join":crewMode="join";render();break;
  case "reset-demo":snapshot=db.resetDemo();selectedWeek=nowWeek();render();toast("Demo reset");break;
- case "signout":clearPrivateSync();await db.signOut();snapshot=null;render();break;
+ case "signout":if(busy)break;busy=true;clearPrivateSync();try{await db.signOut();snapshot=null;view="home";selectedWeek=nowWeek();render();}finally{busy=false;}break;
  case "retry":await refresh();break;
  }
 });
 document.addEventListener("submit",async e=>{
  const f=e.target;if(!["goal-form","log-form","name-form","auth-form","crew-form"].includes(f.id))return;e.preventDefault();if(busy)return;
  const data=Object.fromEntries(new FormData(f));
- if(f.id==="goal-form")await mutation(()=>db.saveGoal(selectedWeek,data.miles,data.lifts),"Goals saved");
- if(f.id==="log-form")await mutation(()=>db.saveActivity(validateActivity({kind:modalKind,miles:data.miles,activity_date:data.date,note:data.note,title:data.title},localDate(),myStart()),modalId),modalId?"Activity updated":"Activity saved");
+ if(f.id==="goal-form"&&["goals","ready"].includes(stage()))await mutation(()=>db.saveGoal(selectedWeek,data.miles,data.lifts),"Goals saved");
+ if(f.id==="log-form"&&stage()==="ready")await mutation(()=>db.saveActivity(validateManualCheckIn(validateActivity({kind:modalKind,activity_date:data.date,note:data.note,title:data.title},localDate(),myStart())),modalId),modalId?"Activity updated":"Activity saved");
  if(f.id==="name-form")await mutation(()=>db.setName(data.name),"Name updated");
  if(f.id==="crew-form")await mutation(()=>crewMode==="create"?db.createCrew(data.name,data.crew):db.joinCrew(data.name,data.code),"Welcome to your group",false);
  if(f.id==="auth-form"){
@@ -307,7 +337,8 @@ window.addEventListener("focus",()=>{if(!document.hidden)checkUpdates(view==="se
 window.addEventListener("online",()=>{checkUpdates(view==="settings");if(db.connected&&!busy&&!$("#dialog").open)refresh()});
 if(new URLSearchParams(location.search).has("join"))crewMode="join";
 const stravaReturn=new URLSearchParams(location.search).get("strava");
-if(stravaReturn){const url=new URL(location.href);url.searchParams.delete("strava");history.replaceState(null,"",url.pathname+url.search+url.hash);view="settings";}
+if(stravaReturn){const url=new URL(location.href);url.searchParams.delete("strava");history.replaceState(null,"",url.pathname+url.search+url.hash);view="home";}
 db.acceptAuthRedirect();await refresh();if(stravaReturn&&snapshot?.crew)toast(stravaReturn==="connected"?"Strava connected":stravaReturn==="already-linked"?"That Strava account is already linked.":"Strava connection was not completed.",stravaReturn!=="connected");
-checkUpdates();setInterval(()=>{if(!document.hidden)checkUpdates(view==="settings");},60000);
+checkUpdates();setInterval(()=>{if(!document.hidden){checkUpdates(view==="settings");if(!busy&&!$("#dialog").open&&(selectedWeek===nowWeek()||stage()!=="ready"))refreshStrava();}},60000);
 if("serviceWorker" in navigator && location.protocol==="https:")navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).catch(()=>{});
+
