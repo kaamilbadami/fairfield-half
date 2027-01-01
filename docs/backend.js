@@ -1,4 +1,4 @@
-import {localDate,weekStart,moveDate,cleanName,validateGoal,validateActivity} from "./model.js";
+import {localDate,weekStart,moveDate,cleanName,validateGoal,validateActivity,validateManualCheckIn} from "./model.js";
 const config=window.FAIRFIELD_CONFIG||{};
 const URL_BASE=String(config.url||"").replace(/\/$/,"");
 const KEY=String(config.key||"");
@@ -68,7 +68,7 @@ export async function saveGoal(week,miles,lifts){
  return rpc("fairfield_set_goal",{week_date:week,mile_target:g.run_miles,lift_target:g.lift_sessions});
 }
 export async function saveActivity(activity,id=null){
- const a=validateActivity(activity);
+ const a=validateActivity(validateManualCheckIn(activity));
  if(!connected)return demoMutation(d=>{if(id){const v=d.activities.find(x=>x.id===id&&x.user_id===d.me);if(!v)throw new Error("Activity not found.");Object.assign(v,a);}else d.activities.push({id:globalThis.crypto?.randomUUID?.()||String(Date.now()),user_id:d.me,...a,created_at:new Date().toISOString(),reactions:[]});});
  const args={activity_kind:a.kind,distance:a.miles,completed_on:a.activity_date,activity_note:a.note,activity_id:id};
  try{return await rpc("fairfield_log_v2",{...args,activity_title:a.title});}catch(e){if(!/fairfield_log_v2/.test(e.message)||!/schema cache|could not find/i.test(e.message))throw e;if(a.title)throw new Error("Workout titles are not available until the database update finishes. Try again shortly.");return rpc("fairfield_log",args); }
@@ -77,3 +77,4 @@ export async function deleteActivity(id){if(!connected)return demoMutation(d=>d.
 export async function toggleReaction(id){if(!connected)return demoMutation(d=>{const a=d.activities.find(x=>x.id===id);if(!a)throw new Error("Activity not found.");a.reactions=a.reactions.includes(d.me)?a.reactions.filter(x=>x!==d.me):[...a.reactions,d.me];});return rpc("fairfield_react",{activity_id:id});}
 
 export function strava(action,week){if(!connected)return Promise.resolve({connected:false,runs:[],week});return request("/functions/v1/fairfield-strava",{action,week},true);}
+
