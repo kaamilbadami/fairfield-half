@@ -49,3 +49,9 @@ In GitHub repository Settings → Pages, set Source to Deploy from a branch, bra
 All five tables have row-level security enabled and direct client permissions revoked. Authenticated RPCs derive the caller from `auth.uid()`; only same-group data is returned, and only the caller's own goals/check-ins are editable. A high-entropy invite code is the membership gate. All group members can share the invite code. Do not post it publicly.
 
 This is a first version: no automatic Strava sync, Apple Health integration, training prescriptions, push notifications, money stakes, password reset UI or admin-managed training plans. The home-screen app uses HTTPS and caches its static shell, but live group data requires a network connection. Account and group deletion can be handled through Supabase administration. The code is not a substitute for testing the live backend and its security before broad use.
+
+## Automatic database updates (existing Fairfield Half project)
+
+The original schema was applied manually to the existing hosted database. Do not rerun `schema.sql` on that project. It remains a complete bootstrap script for a new project; only incremental changes belong in `supabase/migrations/`.
+
+Connect the existing Supabase project to this GitHub repository in Project Settings → Integrations. Use repository root (`.`) as the working directory and enable deployment from `main`. The account-start migration is safe to rerun because it uses CREATE OR REPLACE FUNCTION. Future migrations must use new timestamped files; never edit migrations that have already been applied. Check deployment and migration status in Supabase before assuming a database change is live.
