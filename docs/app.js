@@ -22,6 +22,15 @@ const icons={
 const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+(icons[k]||icons.activity)+'</svg>';
 document.querySelectorAll("[data-icon]").forEach(e=>e.innerHTML=icon(e.dataset.icon));
 let snapshot=null,view="home",selectedWeek=weekStart(),authMode="signin",crewMode="create",busy=false,toastTimer,modalKind="run",modalId=null;
+const RELOAD_KEY="fairfield-app-reload-v1";
+try{
+ const saved=JSON.parse(sessionStorage.getItem(RELOAD_KEY)||"null");
+ if(saved?.restore){
+  if(["home","crew","activity","settings"].includes(saved.view))view=saved.view;
+  if(/^\d{4}-\d{2}-\d{2}$/.test(saved.week||"")&&weekStart(saved.week)===saved.week)selectedWeek=saved.week;
+  sessionStorage.setItem(RELOAD_KEY,JSON.stringify({...saved,restore:false}));
+ }
+}catch{}
 const nowWeek=()=>weekStart();
 const myStart=()=>accountStart(snapshot,snapshot?.me);
 const firstWeek=()=>firstTrackingWeek(myStart());
@@ -97,6 +106,7 @@ async function checkUpdates(checkDatabase=false){
   updateCheck=(async()=>{try{latestRelease=await fetchRelease();updateState=compareRelease(latestRelease);}catch{if(updateState!=="available")updateState="unknown";}})().finally(()=>{updateCheck=null;renderUpdateStatus();});
  }
  renderUpdateStatus();await updateCheck;
+ if(updateState==="available"&&await refreshApp(true))return;
  if(checkDatabase&&snapshot?.crew){
   if(!db.connected){schemaState="demo";renderUpdateStatus();return;}
   if(!schemaCheck){
@@ -106,12 +116,27 @@ async function checkUpdates(checkDatabase=false){
   renderUpdateStatus();await schemaCheck;
  }
 }
-async function refreshApp(){
- if(reloading||busy||$("#dialog").open)return;
- if(!navigator.onLine){toast("Connect to the internet to update.",true);return;}
+function canRefreshApp(automatic){
+ if(busy||$("#dialog").open||document.hidden||!navigator.onLine)return false;
+ if(automatic){
+  if(!snapshot?.crew||document.activeElement?.matches("input,textarea,select,[contenteditable=true]"))return false;
+  try{
+   const prior=JSON.parse(sessionStorage.getItem(RELOAD_KEY)||"null");
+   if(prior?.version===latestRelease.version&&Date.now()-prior.at<300000)return false;
+  }catch{return false;}
+ }
+ return true;
+}
+async function refreshApp(automatic=false){
+ if(reloading||!canRefreshApp(automatic))return false;
  reloading=true;
  try{const reg=await navigator.serviceWorker?.getRegistration();if(reg)await Promise.race([reg.update(),new Promise(resolve=>setTimeout(resolve,1500))]);}catch{}
+ // A user may have opened a form while the worker was being checked.
+ if(!canRefreshApp(automatic)){reloading=false;return false;}
+ try{sessionStorage.setItem(RELOAD_KEY,JSON.stringify({version:latestRelease.version,at:Date.now(),restore:true,view,week:selectedWeek}));}
+ catch{if(automatic){reloading=false;return false;}}
  window.location.reload();
+ return true;
 }
 function updateSettings(){
  const stamp=new Date(release.version).toLocaleString("en-US",{month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"});
@@ -218,6 +243,7 @@ document.addEventListener("submit",async e=>{
  }
 });
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){checkUpdates(view==="settings");if(db.connected&&snapshot?.crew&&!$("#dialog").open&&!busy)refresh();}});
+window.addEventListener("focus",()=>{if(!document.hidden)checkUpdates(view==="settings");});
 window.addEventListener("online",()=>{checkUpdates(view==="settings");if(db.connected&&!busy&&!$("#dialog").open)refresh()});
 if(new URLSearchParams(location.search).has("join"))crewMode="join";
 db.acceptAuthRedirect();await refresh();
