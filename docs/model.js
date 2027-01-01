@@ -9,12 +9,17 @@ export const dayDiff=(a,b)=>Math.round((Date.parse(b+"T12:00:00Z")-Date.parse(a+
 export const daysUntilRace=(today=localDate())=>Math.max(0,dayDiff(today,RACE_DATE));
 export const shortDate=(date,options={month:"short",day:"numeric"})=>parseDate(date).toLocaleDateString("en-US",options);
 export const weekLabel=w=>shortDate(w)+" – "+shortDate(weekEnd(w));
+export const accountStart=(snapshot,userId)=>snapshot?.members?.find(m=>m.user_id===userId)?.start_date||null;
+export const firstTrackingWeek=start=>start?weekStart(start):null;
+export const trackingDays=(week,start)=>Array.from({length:7},(_,i)=>({date:moveDate(week,i),weekday:i})).filter(d=>!start||d.date>=start);
+export const trackingWeekLabel=(week,start)=>start&&start>week&&start<=weekEnd(week)?shortDate(start)+" – "+shortDate(weekEnd(week)):weekLabel(week);
 export const numberFmt=n=>Number(n??0).toLocaleString("en-US",{maximumFractionDigits:2});
 export const percent=(actual,goal)=>goal>0?Math.min(100,Math.floor(actual/goal*100)):null;
 export const initials=name=>String(name||"Runner").trim().split(/\s+/).slice(0,2).map(s=>s[0]?.toUpperCase()).join("")||"R";
 export function getProgress(snapshot,userId,week){
- const target=snapshot.goals.find(g=>g.user_id===userId&&g.week_start===week);
- const acts=snapshot.activities.filter(a=>a.user_id===userId&&a.activity_date>=week&&a.activity_date<=weekEnd(week));
+ const start=accountStart(snapshot,userId);
+ const target=(!start||week>=weekStart(start))?snapshot.goals.find(g=>g.user_id===userId&&g.week_start===week):undefined;
+ const acts=snapshot.activities.filter(a=>a.user_id===userId&&a.activity_date>=week&&a.activity_date<=weekEnd(week)&&(!start||a.activity_date>=start));
  const miles=Math.round(acts.reduce((n,a)=>n+(a.kind==="run"?Number(a.miles):0),0)*100)/100;
  const lifts=acts.filter(a=>a.kind==="lift").length;
  const runGoal=target?Number(target.run_miles):null,liftGoal=target?Number(target.lift_sessions):null;
@@ -28,9 +33,10 @@ export function validateGoal(miles,lifts){
  if(!Number.isFinite(m)||m<0||m>300||!Number.isInteger(l)||l<0||l>21)throw new Error("Enter a valid nonnegative mileage and lift-session target.");
  return {run_miles:Math.round(m*100)/100,lift_sessions:l};
 }
-export function validateActivity({kind,miles,activity_date,note},today=localDate()){
+export function validateActivity({kind,miles,activity_date,note},today=localDate(),start=null){
  const n=Number(miles||0);if(!["run","lift","rest"].includes(kind))throw new Error("Choose an activity.");
  if(kind==="run"&&(!Number.isFinite(n)||n<=0||n>150))throw new Error("Enter a valid positive mileage.");
  if(!/^\d{4}-\d{2}-\d{2}$/.test(activity_date)||Number.isNaN(parseDate(activity_date).getTime())||localDate(parseDate(activity_date))!==activity_date||activity_date>today)throw new Error("Choose a valid date, no later than today.");
+ if(start&&activity_date<start)throw new Error("Choose a date on or after your account start date.");
  return {kind,miles:kind==="run"?Math.round(n*100)/100:0,activity_date,note:String(note||"").trim().slice(0,180)};
 }
