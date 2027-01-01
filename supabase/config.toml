@@ -1,0 +1,3 @@
+# Fairfield Half local project identity.
+# Production settings remain managed in the Supabase dashboard.
+project_id = "fairfield-half"
