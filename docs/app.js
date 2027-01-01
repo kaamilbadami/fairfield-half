@@ -51,7 +51,7 @@ function feedItem(a){
  const liked=(a.reactions||[]).includes(snapshot.me);
  return '<article class="feed-item">'+avatar(a.user_id)+'<div class="feed-text"><strong>'+esc(member(a.user_id).name)+' · '+esc(actText(a))+'</strong>'+(a.note?'<p>'+esc(a.note)+'</p>':"")+'<div class="feed-time">'+esc(shortDate(a.activity_date))+'</div></div><button class="reaction'+(liked?" liked":"")+'" data-action="react" data-id="'+esc(a.id)+'" aria-pressed="'+liked+'" aria-label="Kudos">'+icon("heart")+'<span>'+(a.reactions||[]).length+'</span></button></article>';
 }
-function crewCard(){return '<section class="card stack"><div class="section-head"><h2>Crew this week</h2>'+button("View crew","crew","button compact ghost")+'</div><div class="crew-list">'+snapshot.members.map(memberRow).join("")+'</div></section>'}
+function crewCard(){return '<section class="card stack"><div class="section-head"><h2>Group this week</h2>'+button("View group","crew","button compact ghost")+'</div><div class="crew-list">'+snapshot.members.map(memberRow).join("")+'</div></section>'}
 function feedCard(n=5){const acts=sortedActs().slice(0,n);return '<section class="card stack"><div class="section-head"><h2>Recent check-ins</h2>'+button("All activity","activity","button compact ghost")+'</div><div class="feed-list">'+(acts.length?acts.map(feedItem).join(""):empty("No check-ins yet. Log the first one."))+'</div></section>'}
 function home(){
  const p=getProgress(snapshot,snapshot.me,selectedWeek),days=daysUntilRace();
@@ -73,33 +73,33 @@ function activity(){
  return '<div class="section-head"><div><h1>Activity</h1><p class="sub">Every check-in counts.</p></div>'+button("Log activity","log","button primary","plus")+'</div>'+
  '<div class="section-head"><h2>Your log</h2><span class="muted small">'+mine.length+' check-ins</span></div>'+
  '<div class="stack">'+(mine.length?mine.map(a=>'<article class="history-item"><div class="history-symbol '+esc(a.kind)+'">'+icon(a.kind)+'</div><div class="spacer"><strong>'+esc(actText(a))+'</strong><p class="muted small">'+esc(shortDate(a.activity_date,{weekday:"short",month:"short",day:"numeric"}))+(a.note?" · "+esc(a.note):"")+'</p></div><button class="icon-button" data-action="edit-activity" data-id="'+esc(a.id)+'" aria-label="Edit activity">'+icon("edit")+'</button></article>').join(""):empty("No activity logged yet."))+'</div>'+
- '<section class="card stack"><h2>Crew feed</h2><div class="feed-list">'+(all.length?all.map(feedItem).join(""):empty("Your crew has no activity yet."))+'</div></section>';
+ '<section class="card stack"><h2>Group activity</h2><div class="feed-list">'+(all.length?all.map(feedItem).join(""):empty("Your group has no activity yet."))+'</div></section>';
 }
 function settings(){
  return '<div><h1>Settings</h1><p class="muted small">Make it yours.</p></div>'+
  '<section class="card stack"><h2>Profile</h2><div class="row">'+avatar(snapshot.me)+'<div class="spacer"><strong>'+esc(me()?.name)+'</strong><p class="muted small">'+esc(snapshot.crew.name)+'</p></div>'+button("Edit name","name","button compact ghost")+'</div></section>'+
  '<section class="card stack"><h2>Your training</h2><p class="hint">Set your own mileage and lifting commitments. You can revise any week to account for recovery, schedules or a taper. Extra miles do not earn additional credit.</p>'+dateSelector()+button("Edit selected week","goals","button","edit")+'</section>'+
- '<section class="card stack"><h2>Invite friends</h2><p class="hint">Only signed-in members who join with the crew code can see shared data.</p>'+button("Crew invite","invite","button","copy")+'</section>'+
+ '<section class="card stack"><h2>Invite friends</h2><p class="hint">Only signed-in members who join with the invite code can see shared data.</p>'+button("Group invite","invite","button","copy")+'</section>'+
  '<section class="card stack"><h2>Install the app</h2>'+(installed()?'<p class="hint">You are using the home screen app.</p>':'<div class="install-instructions"><div><strong>iPhone:</strong> Open this link in Safari, tap Share, then Add to Home Screen.</div><div><strong>Android:</strong> Open in Chrome, tap the menu, then Install app or Add to Home screen.</div></div>')+'</section>'+
- '<section class="card stack"><h2>'+(!db.connected?"Demo mode":"Account")+'</h2><p class="hint">'+(!db.connected?"Example data is saved on this device only. Crew sharing is not enabled until the backend is connected.":"Training records are private to your crew.")+'</p>'+(!db.connected?button("Reset demo","reset-demo","button danger"):button("Sign out","signout","button danger"))+'</section>';
+ '<section class="card stack"><h2>'+(!db.connected?"Demo mode":"Account")+'</h2><p class="hint">'+(!db.connected?"Example data is saved on this device only. Group sharing is not enabled until the backend is connected.":"Training records are private to your group.")+'</p>'+(!db.connected?button("Reset demo","reset-demo","button danger"):button("Sign out","signout","button danger"))+'</section>';
 }
 function authPage(message=""){
  const signup=authMode==="signup";
- return '<div class="auth-wrap"><section class="card form-card stack"><div class="brand"><span class="mark">F<span>↗</span></span><div>FAIRFIELD HALF<span class="brand-sub">JUNE 6, 2027</span></div></div><h1>Same finish line.</h1><p class="muted">Train at your own pace and show up for your crew.</p><div class="tabs"><button data-action="auth-signin" class="'+(!signup?"selected":"")+'">Sign in</button><button data-action="auth-signup" class="'+(signup?"selected":"")+'">Create account</button></div><form id="auth-form" class="form"><label>Email<input type="email" name="email" autocomplete="email" required placeholder="you@example.com"></label><label>Password<input name="password" type="password" autocomplete="'+(signup?"new-password":"current-password")+'" required minlength="8" placeholder="At least 8 characters"></label><div class="error" id="form-error">'+esc(message)+'</div><button class="button primary" type="submit">'+(signup?"Create account":"Sign in")+'</button></form></section></div>';
+ return '<div class="auth-wrap"><section class="card form-card stack"><div class="brand"><span class="mark">F<span>↗</span></span><div>FAIRFIELD HALF<span class="brand-sub">JUNE 6, 2027</span></div></div><h1>Same finish line.</h1><p class="muted">Train at your own pace and stay accountable together.</p><div class="tabs"><button data-action="auth-signin" class="'+(!signup?"selected":"")+'">Sign in</button><button data-action="auth-signup" class="'+(signup?"selected":"")+'">Create account</button></div><form id="auth-form" class="form"><label>Email<input type="email" name="email" autocomplete="email" required placeholder="you@example.com"></label><label>Password<input name="password" type="password" autocomplete="'+(signup?"new-password":"current-password")+'" required minlength="8" placeholder="At least 8 characters"></label><div class="error" id="form-error">'+esc(message)+'</div><button class="button primary" type="submit">'+(signup?"Create account":"Sign in")+'</button></form></section></div>';
 }
 function crewSetup(){
  const create=crewMode==="create",invite=new URLSearchParams(location.search).get("join")||"";
- return '<div class="auth-wrap"><section class="card form-card stack"><h1>Find your crew.</h1><p class="muted">Start a group or use the code someone sent you.</p><div class="tabs"><button data-action="crew-create" class="'+(create?"selected":"")+'">Create crew</button><button data-action="crew-join" class="'+(!create?"selected":"")+'">Join crew</button></div><form id="crew-form" class="form"><label>Your display name<input name="name" required maxlength="40" placeholder="First name"></label>'+(create?'<label>Crew name<input name="crew" required maxlength="40" value="Fairfield Half"></label>':'<label>Invite code<input name="code" required maxlength="32" value="'+esc(invite)+'" placeholder="Paste code"></label>')+'<div class="error" id="form-error"></div><button class="button primary" type="submit">'+(create?"Create crew":"Join crew")+'</button></form>'+button("Sign out","signout","button ghost")+'</section></div>';
+ return '<div class="auth-wrap"><section class="card form-card stack"><h1>Find your group.</h1><p class="muted">Start a group or use the code someone sent you.</p><div class="tabs"><button data-action="crew-create" class="'+(create?"selected":"")+'">Create group</button><button data-action="crew-join" class="'+(!create?"selected":"")+'">Join group</button></div><form id="crew-form" class="form"><label>Your display name<input name="name" required maxlength="40" placeholder="First name"></label>'+(create?'<label>Group name<input name="crew" required maxlength="40" value="Fairfield Half"></label>':'<label>Invite code<input name="code" required maxlength="32" value="'+esc(invite)+'" placeholder="Paste code"></label>')+'<div class="error" id="form-error"></div><button class="button primary" type="submit">'+(create?"Create group":"Join group")+'</button></form>'+button("Sign out","signout","button ghost")+'</section></div>';
 }
 function render(){
  const logged=!!snapshot?.crew;document.body.classList.toggle("anon",!logged);
  $("#mobile-nav").classList.toggle("hidden",!logged);
  if(!logged){notice("");$("#main").innerHTML=snapshot?crewSetup():authPage();return}
- $("#connection").textContent=db.connected?"Crew connected":"Demo";$("#connection").classList.toggle("demo",!db.connected);
+ $("#connection").textContent=db.connected?"Group connected":"Demo";$("#connection").classList.toggle("demo",!db.connected);
  $("#profile-button").textContent=initials(me()?.name);
- $("#page-label").textContent={home:"Overview",crew:"The crew",activity:"Activity",settings:"Settings"}[view]||"Overview";
+ $("#page-label").textContent={home:"Overview",crew:"Group",activity:"Activity",settings:"Settings"}[view]||"Overview";
  document.querySelectorAll("[data-view]").forEach(b=>{b.classList.toggle("active",b.dataset.view===view);if(b.closest("nav"))b.setAttribute("aria-current",b.dataset.view===view?"page":"false")});
- notice(db.connected?"":"Demo mode — fictional example crew. Changes are saved on this device only.");
+ notice(db.connected?"":"Demo mode — fictional example group. Changes are saved on this device only.");
  const page={home,crew,activity,settings}[view]||home;
  $("#main").innerHTML=page();
 }
@@ -118,14 +118,14 @@ function openLog(id=null){
 }
 function openInvite(){
  const code=snapshot.crew.invite_code;
- if(!db.connected){dialog("Invite your crew",'<p class="hint">This is a local demo. Once a Supabase backend is connected, your real crew will receive a private invite code.</p>');return}
- dialog("Invite your crew",'<p class="hint">Send this code to your friends. They can create an account, then join your crew.</p><div class="invite-code">'+esc(code)+'</div>'+button("Copy invite link","copy-invite","button primary","copy")+button("Copy code only","copy-code","button ghost","copy"));
+ if(!db.connected){dialog("Invite friends",'<p class="hint">This is a local demo. Once a Supabase backend is connected, your real group will receive a private invite code.</p>');return}
+ dialog("Invite friends",'<p class="hint">Send this code to your friends. They can create an account, then join your group.</p><div class="invite-code">'+esc(code)+'</div>'+button("Copy invite link","copy-invite","button primary","copy")+button("Copy code only","copy-code","button ghost","copy"));
 }
 async function mutation(fn,success,close=true){
  if(busy)return;busy=true;try{snapshot=await fn();if(close)closeDialog();render();toast(success);}catch(e){const err=$("#form-error");if(err)err.textContent=e.message;else toast(e.message,true);}finally{busy=false;}
 }
 async function refresh(showToast=false){
- try{if(busy)return;const result=await db.getSnapshot();snapshot=result;render();if(showToast)toast("Crew updated");}catch(e){if(snapshot)toast(e.message,true);else{document.body.classList.add("anon");$("#main").innerHTML='<section class="card form-card stack"><h1>Connection issue</h1><p class="hint">'+esc(e.message)+'</p>'+button("Try again","retry","button primary")+button("Sign out","signout","button ghost")+'</section>';}}
+ try{if(busy)return;const result=await db.getSnapshot();snapshot=result;render();if(showToast)toast("Group updated");}catch(e){if(snapshot)toast(e.message,true);else{document.body.classList.add("anon");$("#main").innerHTML='<section class="card form-card stack"><h1>Connection issue</h1><p class="hint">'+esc(e.message)+'</p>'+button("Try again","retry","button primary")+button("Sign out","signout","button ghost")+'</section>';}}
 }
 async function copyText(value){try{await navigator.clipboard.writeText(value);toast("Copied");}catch{dialog("Copy invite",'<p class="hint">Select and copy the text below.</p><input readonly value="'+esc(value)+'" style="width:100%;padding:12px">');}}
 document.addEventListener("click",async e=>{
@@ -142,7 +142,7 @@ document.addEventListener("click",async e=>{
  case "edit-activity":openLog(id);break;
  case "kind":modalKind=b.dataset.kind;document.querySelectorAll(".checkin-option").forEach(x=>x.classList.toggle("selected",x===b));$("#miles-label").classList.toggle("hidden",modalKind!=="run");$("#log-form").elements.miles.required=modalKind==="run";break;
  case "close":closeDialog();break;
- case "delete-confirm":dialog("Delete check-in?",'<p class="hint">This will remove the activity from your log and your crew feed.</p>'+button("Delete","delete","button danger")+button("Cancel","close","button ghost"));break;
+ case "delete-confirm":dialog("Delete check-in?",'<p class="hint">This will remove the activity from your log and your group activity.</p>'+button("Delete","delete","button danger")+button("Cancel","close","button ghost"));break;
  case "delete":await mutation(()=>db.deleteActivity(modalId),"Check-in deleted");break;
  case "react":await mutation(()=>db.toggleReaction(id),"Updated",false);break;
  case "invite":openInvite();break;
@@ -164,7 +164,7 @@ document.addEventListener("submit",async e=>{
  if(f.id==="goal-form")await mutation(()=>db.saveGoal(selectedWeek,data.miles,data.lifts),"Goals saved");
  if(f.id==="log-form")await mutation(()=>db.saveActivity({kind:modalKind,miles:data.miles,activity_date:data.date,note:data.note},modalId),modalId?"Check-in updated":"Checked in!");
  if(f.id==="name-form")await mutation(()=>db.setName(data.name),"Name updated");
- if(f.id==="crew-form")await mutation(()=>crewMode==="create"?db.createCrew(data.name,data.crew):db.joinCrew(data.name,data.code),"Welcome to your crew",false);
+ if(f.id==="crew-form")await mutation(()=>crewMode==="create"?db.createCrew(data.name,data.crew):db.joinCrew(data.name,data.code),"Welcome to your group",false);
  if(f.id==="auth-form"){
   busy=true;const submit=f.querySelector('button[type="submit"]');submit.disabled=true;
   try{const success=await db.auth(authMode,data.email,data.password);if(success){busy=false;await refresh();}else{authMode="signin";render();$("#form-error").style.color="var(--lime)";$("#form-error").textContent="Check your email to confirm your account, then sign in.";}}
