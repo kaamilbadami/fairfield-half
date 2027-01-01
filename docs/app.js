@@ -21,7 +21,7 @@ const icons={
 };
 const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+(icons[k]||icons.activity)+'</svg>';
 document.querySelectorAll("[data-icon]").forEach(e=>e.innerHTML=icon(e.dataset.icon));
-let snapshot=null,view="home",selectedWeek=weekStart(),authMode="signin",crewMode="create",busy=false,toastTimer,modalKind="lift",modalId=null;
+let snapshot=null,view="home",selectedWeek=weekStart(),authMode="signin",busy=false,toastTimer,modalKind="lift",modalId=null;
 const RELOAD_KEY="fairfield-app-reload-v1";
 try{
  const saved=JSON.parse(sessionStorage.getItem(RELOAD_KEY)||"null");
@@ -223,8 +223,8 @@ function authPage(message=""){
  return '<div class="auth-wrap"><section class="card form-card stack"><div class="brand"><span class="mark">F<span>↗</span></span><div>FAIRFIELD HALF<span class="brand-sub">JUNE 6, 2027</span></div></div><h1>'+(signup?"Create account":"Sign in")+'</h1><p class="muted">Fairfield Half training group</p>'+(installed()?"":'<section class="card stack"><h2>Install Fairfield Half first</h2><p class="hint"><strong>iPhone:</strong> Open this link in Safari or Chrome, tap Share, then Add to Home Screen. If offered, enable Open as Web App. Open Fairfield Half from your Home Screen to create your account or sign in.</p><p class="hint">You can also continue in your browser.</p></section>')+'<div class="tabs"><button data-action="auth-signin" class="'+(!signup?"selected":"")+'">Sign in</button><button data-action="auth-signup" class="'+(signup?"selected":"")+'">Create account</button></div><form id="auth-form" class="form"><label>Email<input type="email" name="email" autocomplete="email" required placeholder="you@example.com"></label><label>Password<input name="password" type="password" autocomplete="'+(signup?"new-password":"current-password")+'" required minlength="8" placeholder="At least 8 characters"></label><div class="error" id="form-error">'+esc(message)+'</div><button class="button primary" type="submit">'+(signup?"Create account":"Sign in")+'</button></form></section></div>';
 }
 function crewSetup(){
- const create=crewMode==="create",invite=new URLSearchParams(location.search).get("join")||"";
- return '<div class="auth-wrap"><section class="card form-card stack"><h1>Join or create a group</h1><p class="muted">Start a group or use the code someone sent you.</p><div class="tabs"><button data-action="crew-create" class="'+(create?"selected":"")+'">Create group</button><button data-action="crew-join" class="'+(!create?"selected":"")+'">Join group</button></div><form id="crew-form" class="form"><label>Your display name<input name="name" required maxlength="40" placeholder="First name"></label>'+(create?'<label>Group name<input name="crew" required maxlength="40" value="Fairfield Half"></label>':'<label>Invite code<input name="code" required maxlength="32" value="'+esc(invite)+'" placeholder="Paste code"></label>')+'<div class="error" id="form-error"></div><button class="button primary" type="submit">'+(create?"Create group":"Join group")+'</button></form>'+button("Sign out","signout","button ghost")+'</section></div>';
+ const invite=new URLSearchParams(location.search).get("join")||"";
+ return '<div class="auth-wrap"><section class="card form-card stack"><h1>Join Fairfield Half</h1><p class="muted">Enter your name and the invite code shared by your group.</p><form id="crew-form" class="form"><label>Your display name<input name="name" required maxlength="40" placeholder="First name"></label><label>Invite code<input name="code" required maxlength="32" value="'+esc(invite)+'" placeholder="Paste code"></label><div class="error" id="form-error"></div><button class="button primary" type="submit">Join group</button></form>'+button("Sign out","signout","button ghost")+'</section></div>';
 }
 function onboardingPage(step){
  const needsGoals=step==="goals",checking=step==="checking";
@@ -312,8 +312,6 @@ document.addEventListener("click",async e=>{
  case "name":dialog("Edit display name",'<form class="form" id="name-form"><label>Name<input name="name" maxlength="40" required value="'+esc(me()?.name)+'"></label><div id="form-error" class="error"></div><button type="submit" class="button primary">Save name</button></form>');break;
  case "auth-signin":authMode="signin";render();break;
  case "auth-signup":authMode="signup";render();break;
- case "crew-create":crewMode="create";render();break;
- case "crew-join":crewMode="join";render();break;
  case "reset-demo":snapshot=db.resetDemo();selectedWeek=nowWeek();render();toast("Demo reset");break;
  case "signout":if(busy)break;busy=true;clearPrivateSync();try{await db.signOut();snapshot=null;view="home";selectedWeek=nowWeek();render();}finally{busy=false;}break;
  case "retry":await refresh();break;
@@ -325,7 +323,7 @@ document.addEventListener("submit",async e=>{
  if(f.id==="goal-form"&&["goals","ready"].includes(stage()))await mutation(()=>db.saveGoal(selectedWeek,data.miles,data.lifts),"Goals saved");
  if(f.id==="log-form"&&stage()==="ready")await mutation(()=>db.saveActivity(validateManualCheckIn(validateActivity({kind:modalKind,activity_date:data.date,note:data.note,title:data.title},localDate(),myStart())),modalId),modalId?"Activity updated":"Activity saved");
  if(f.id==="name-form")await mutation(()=>db.setName(data.name),"Name updated");
- if(f.id==="crew-form")await mutation(()=>crewMode==="create"?db.createCrew(data.name,data.crew):db.joinCrew(data.name,data.code),"Welcome to your group",false);
+ if(f.id==="crew-form")await mutation(()=>db.joinCrew(data.name,data.code),"Welcome to your group",false);
  if(f.id==="auth-form"){
   busy=true;const submit=f.querySelector('button[type="submit"]');submit.disabled=true;
   try{const success=await db.auth(authMode,data.email,data.password);if(success){busy=false;await refresh();}else{authMode="confirm";render();window.scrollTo(0,0);document.querySelector(".main-shell")?.scrollTo(0,0);}}
@@ -335,7 +333,7 @@ document.addEventListener("submit",async e=>{
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){checkUpdates(view==="settings");if(db.connected&&snapshot?.crew&&!$("#dialog").open&&!busy)refresh();}});
 window.addEventListener("focus",()=>{if(!document.hidden)checkUpdates(view==="settings");});
 window.addEventListener("online",()=>{checkUpdates(view==="settings");if(db.connected&&!busy&&!$("#dialog").open)refresh()});
-if(new URLSearchParams(location.search).has("join"))crewMode="join";
+
 const stravaReturn=new URLSearchParams(location.search).get("strava");
 if(stravaReturn){const url=new URL(location.href);url.searchParams.delete("strava");history.replaceState(null,"",url.pathname+url.search+url.hash);view="home";}
 db.acceptAuthRedirect();await refresh();if(stravaReturn&&snapshot?.crew)toast(stravaReturn==="connected"?"Strava connected":stravaReturn==="already-linked"?"That Strava account is already linked.":"Strava connection was not completed.",stravaReturn!=="connected");
