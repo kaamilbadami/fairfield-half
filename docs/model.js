@@ -40,3 +40,12 @@ export function validateActivity({kind,miles,activity_date,note,title},today=loc
  if(start&&activity_date<start)throw new Error("Choose a date on or after your account start date.");
  return {kind,miles:kind==="run"?Math.round(n*100)/100:0,activity_date,note:String(note||"").trim().slice(0,180),title:kind==="lift"?String(title||"").trim().slice(0,60):""};
 }
+
+ // Strava data stays in a separate owner-only view, never the shared group snapshot.
+export function getPersonalProgress(snapshot,userId,week,privateSync){
+ if(userId!==snapshot.me||!privateSync?.connected)return getProgress(snapshot,userId,week);
+ const ready=privateSync.week===week&&privateSync.ready;
+ const privateRuns=ready?(privateSync.runs||[]).filter(a=>a.source==="strava"&&a.kind==="run").map(a=>({...a,user_id:userId})):[];
+ const own={...snapshot,activities:[...snapshot.activities.filter(a=>a.user_id!==userId||a.kind!=="run"),...privateRuns]};
+ return {...getProgress(own,userId,week),strava:true,stravaReady:!!ready};
+}
