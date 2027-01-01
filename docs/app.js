@@ -1,4 +1,5 @@
 import * as db from "./backend.js";
+import {release,fetchRelease,compareRelease,databaseStatus} from "./updates.js";
 import {localDate,moveDate,weekStart,weekEnd,weekLabel,shortDate,daysUntilRace,getProgress,numberFmt,initials,PALETTE,accountStart,firstTrackingWeek,trackingDays,trackingWeekLabel,validateActivity} from "./model.js";
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[x]);
@@ -80,12 +81,49 @@ function activity(){
  '<div class="stack">'+(mine.length?mine.map(a=>'<article class="history-item"><div class="history-symbol '+esc(a.kind)+'">'+icon(a.kind)+'</div><div class="spacer"><strong>'+esc(actText(a))+'</strong><p class="muted small">'+esc(shortDate(a.activity_date,{weekday:"short",month:"short",day:"numeric"}))+(a.note?" · "+esc(a.note):"")+'</p></div><button class="icon-button" data-action="edit-activity" data-id="'+esc(a.id)+'" aria-label="Edit activity">'+icon("edit")+'</button></article>').join(""):empty("No activity logged yet."))+'</div>'+
  '<section class="card stack"><h2>Group activity</h2><div class="feed-list">'+(all.length?all.map(feedItem).join(""):empty("Your group has no activity yet."))+'</div></section>';
 }
+let updateState="checking",schemaState="unknown",latestRelease=release,updateCheck=null,schemaCheck=null,reloading=false;
+const updateLabels={checking:"Checking…",current:"Up to date",available:"Update available",unknown:"Could not check"};
+const schemaLabels={checking:"Checking…",ready:"Ready",pending:"Update pending",unknown:"Could not verify",demo:"Not connected"};
+function renderUpdateStatus(){
+ const banner=$("#update-banner");if(banner)banner.classList.toggle("hidden",updateState!=="available");
+ const status=$("#app-update-status");if(status)status.textContent=updateLabels[updateState];
+ const schema=$("#database-update-status");if(schema)schema.textContent=schemaLabels[schemaState];
+ const refreshBtn=$("#refresh-app-button");if(refreshBtn)refreshBtn.classList.toggle("hidden",updateState!=="available");
+ const checkBtn=$("#check-updates-button");if(checkBtn)checkBtn.disabled=!!updateCheck||!!schemaCheck;
+}
+async function checkUpdates(checkDatabase=false){
+ if(!updateCheck){
+  updateState=updateState==="available"?"available":"checking";
+  updateCheck=(async()=>{try{latestRelease=await fetchRelease();updateState=compareRelease(latestRelease);}catch{if(updateState!=="available")updateState="unknown";}})().finally(()=>{updateCheck=null;renderUpdateStatus();});
+ }
+ renderUpdateStatus();await updateCheck;
+ if(checkDatabase&&snapshot?.crew){
+  if(!db.connected){schemaState="demo";renderUpdateStatus();return;}
+  if(!schemaCheck){
+   schemaState="checking";
+   schemaCheck=(async()=>{try{schemaState=databaseStatus(await db.getSchemaVersion(),latestRelease.databaseVersion);}catch{schemaState="unknown";}})().finally(()=>{schemaCheck=null;renderUpdateStatus();});
+  }
+  renderUpdateStatus();await schemaCheck;
+ }
+}
+async function refreshApp(){
+ if(reloading||busy||$("#dialog").open)return;
+ if(!navigator.onLine){toast("Connect to the internet to update.",true);return;}
+ reloading=true;
+ try{const reg=await navigator.serviceWorker?.getRegistration();if(reg)await Promise.race([reg.update(),new Promise(resolve=>setTimeout(resolve,1500))]);}catch{}
+ window.location.reload();
+}
+function updateSettings(){
+ const stamp=new Date(release.version).toLocaleString("en-US",{month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"});
+ return '<section class="card stack"><h2>App updates</h2><div class="row between"><span class="muted small">This version</span><strong class="small">'+esc(stamp)+'</strong></div><div class="row between"><span class="muted small">App status</span><strong class="small" id="app-update-status">'+updateLabels[updateState]+'</strong></div><div class="row between"><span class="muted small">Database status</span><strong class="small" id="database-update-status">'+schemaLabels[schemaState]+'</strong></div><div class="row wrap"><button class="button compact ghost" id="check-updates-button" data-action="check-updates">Check for updates</button><button class="button compact primary hidden" id="refresh-app-button" data-action="refresh-app">Refresh app</button></div></section>';
+}
 function settings(){
  return '<div><h1>Settings</h1></div>'+
  '<section class="card stack"><h2>Profile</h2><div class="row">'+avatar(snapshot.me)+'<div class="spacer"><strong>'+esc(me()?.name)+'</strong><p class="muted small">'+esc(snapshot.crew.name)+'</p></div>'+button("Edit name","name","button compact ghost")+'</div></section>'+
  '<section class="card stack"><h2>Your training</h2><p class="hint">Set and edit your weekly running and lifting goals.</p>'+dateSelector()+button("Edit selected week","goals","button","edit")+'</section>'+
  '<section class="card stack"><h2>Invite friends</h2><p class="hint">Only signed-in members who join with the invite code can see shared data.</p>'+button("Group invite","invite","button","copy")+'</section>'+
  '<section class="card stack"><h2>Install the app</h2>'+(installed()?'<p class="hint">You are using the home screen app.</p>':'<div class="install-instructions"><div><strong>iPhone:</strong> Open this link in Safari, tap Share, then Add to Home Screen.</div><div><strong>Android:</strong> Open in Chrome, tap the menu, then Install app or Add to Home screen.</div></div>')+'</section>'+
+ updateSettings()+
  '<section class="card stack"><h2>'+(!db.connected?"Demo mode":"Account")+'</h2><p class="hint">'+(!db.connected?"Example data is saved on this device only. Group sharing is not enabled until the backend is connected.":"Training records are private to your group.")+'</p>'+(!db.connected?button("Reset demo","reset-demo","button danger"):button("Sign out","signout","button danger"))+'</section>';
 }
 function authPage(message=""){
@@ -107,9 +145,9 @@ function render(){
  document.querySelectorAll("[data-view]").forEach(b=>{b.classList.toggle("active",b.dataset.view===view);if(b.closest("nav"))b.setAttribute("aria-current",b.dataset.view===view?"page":"false")});
  notice(db.connected?"":"Demo mode — fictional example group. Changes are saved on this device only.");
  const page={home,crew,activity,settings}[view]||home;
- $("#main").innerHTML=page();
+ $("#main").innerHTML=page();renderUpdateStatus();
 }
-function setView(v){if(!snapshot?.crew)return;if(v==="log"){openLog();return}view=v;render();window.scrollTo({top:0,behavior:"instant"});}
+function setView(v){if(!snapshot?.crew)return;if(v==="log"){openLog();return}view=v;render();if(v==="settings")checkUpdates(true);window.scrollTo({top:0,behavior:"instant"});}
 function dialog(title,content){$("#dialog-content").innerHTML='<div class="section-head"><h2>'+esc(title)+'</h2><button class="icon-button" data-action="close" aria-label="Close">'+icon("x")+'</button></div>'+content;const d=$("#dialog");if(!d.open)d.showModal();}
 function closeDialog(){if($("#dialog").open)$("#dialog").close();}
 function openGoals(){
@@ -140,6 +178,8 @@ document.addEventListener("click",async e=>{
  const a=b.dataset.action,id=b.dataset.id;
  switch(a){
  case "crew":case "activity":setView(a);break;
+ case "check-updates":await checkUpdates(true);break;
+ case "refresh-app":await refreshApp();break;
  case "prev-week":if(canGoBack()){selectedWeek=moveDate(selectedWeek,-7);render();}break;
  case "next-week":selectedWeek=moveDate(selectedWeek,7);render();break;
  case "goals":openGoals();break;
@@ -177,8 +217,9 @@ document.addEventListener("submit",async e=>{
   catch(err){$("#form-error").textContent=err.message;}finally{busy=false;submit.disabled=false;}
  }
 });
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&db.connected&&snapshot?.crew&&!$("#dialog").open&&!busy)refresh();});
-window.addEventListener("online",()=>{if(db.connected&&!busy&&!$("#dialog").open)refresh()});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){checkUpdates(view==="settings");if(db.connected&&snapshot?.crew&&!$("#dialog").open&&!busy)refresh();}});
+window.addEventListener("online",()=>{checkUpdates(view==="settings");if(db.connected&&!busy&&!$("#dialog").open)refresh()});
 if(new URLSearchParams(location.search).has("join"))crewMode="join";
 db.acceptAuthRedirect();await refresh();
-if("serviceWorker" in navigator && location.protocol==="https:")navigator.serviceWorker.register("./sw.js").catch(()=>{});
+checkUpdates();setInterval(()=>{if(!document.hidden)checkUpdates(view==="settings");},60000);
+if("serviceWorker" in navigator && location.protocol==="https:")navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).catch(()=>{});
