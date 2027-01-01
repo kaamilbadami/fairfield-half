@@ -12,7 +12,7 @@ const icons={
  lift:'<path d="M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12"/>',
  rest:'<path d="M20.9 13.4A9 9 0 1 1 10.6 3.1a7 7 0 0 0 10.3 10.3Z"/>',
  check:'<path d="m5 12 4 4L19 6"/>',left:'<path d="m15 18-6-6 6-6"/>',right:'<path d="m9 18 6-6-6-6"/>',
- x:'<path d="m6 6 12 12M18 6 6 18"/>', heart:'<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0l-1 1-1-1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/>',
+ x:'<path d="m6 6 12 12M18 6 6 18"/>',
  edit:'<path d="m14 5 5 5M3 21l5-1L21 7l-5-5L3 15v6z"/>',
  flag:'<path d="M5 22V3m0 2c5-5 9 4 15 0v12c-6 4-10-5-15 0"/>',
  copy:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V3H3v13h5"/>',
@@ -127,8 +127,7 @@ function memberRow(m){
  return '<div class="crew-member"><div class="row">'+avatar(m.user_id)+'<div class="spacer member-name">'+esc(m.name)+(mine?"<small>You</small>":"")+'</div><span class="pill'+(p.liftGoal>0&&p.lifts>=p.liftGoal?"":" pending")+'">'+chip+'</span></div><div class="member-lines">'+line("Lifts",p.lifts,p.liftGoal,p.lp,"var(--cyan)")+'</div></div>';
 }
 function feedItem(a){
- const liked=(a.reactions||[]).includes(snapshot.me);
- return '<article class="feed-item">'+avatar(a.user_id)+'<div class="feed-text"><strong>'+esc(member(a.user_id).name)+' · '+esc(actText(a))+'</strong>'+(a.note?'<p>'+esc(a.note)+'</p>':"")+'<div class="feed-time">'+esc(shortDate(a.activity_date))+'</div></div><button class="reaction'+(liked?" liked":"")+'" data-action="react" data-id="'+esc(a.id)+'" aria-pressed="'+liked+'" aria-label="Kudos">'+icon("heart")+'<span>'+(a.reactions||[]).length+'</span></button></article>';
+ return '<article class="feed-item">'+avatar(a.user_id)+'<div class="feed-text"><strong>'+esc(member(a.user_id).name)+' · '+esc(actText(a))+'</strong>'+(a.note?'<p>'+esc(a.note)+'</p>':"")+'<div class="feed-time">'+esc(shortDate(a.activity_date))+'</div></div></article>';
 }
 function crewCard(){return '<section class="card stack"><div class="section-head"><h2>Group check-ins</h2>'+button("View group","crew","button compact ghost")+'</div><p class="hint">Running progress is private. Lifting goals and shared check-ins appear here.</p><div class="crew-list">'+snapshot.members.map(memberRow).join("")+'</div></section>'}
 function feedCard(n=5){const acts=sortedActs().slice(0,n);return '<section class="card stack"><div class="section-head"><h2>Recent check-ins</h2>'+button("All activity","activity","button compact ghost")+'</div><div class="feed-list">'+(acts.length?acts.map(feedItem).join(""):empty("No activity yet."))+'</div></section>'}
@@ -304,7 +303,6 @@ document.addEventListener("click",async e=>{
  case "close":closeDialog();break;
  case "delete-confirm":dialog("Delete check-in?",'<p class="hint">This will remove the activity from your log and your group activity.</p>'+button("Delete","delete","button danger")+button("Cancel","close","button ghost"));break;
  case "delete":await mutation(()=>db.deleteActivity(modalId),"Check-in deleted");break;
- case "react":await mutation(()=>db.toggleReaction(id),"Updated",false);break;
  case "invite":openInvite();break;
  case "copy-code":await copyText(snapshot.crew.invite_code);break;
  case "copy-invite":{const url=new URL("./",location.href);url.searchParams.set("join",snapshot.crew.invite_code);await copyText(url.href);break}
