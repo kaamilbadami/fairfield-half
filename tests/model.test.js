@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {weekStart,weekEnd,moveDate,dayDiff,daysUntilRace,percent,getProgress,validateActivity,validateGoal,trackingDays,trackingWeekLabel,firstTrackingWeek} from "../docs/model.js";
+import {weekStart,weekEnd,moveDate,dayDiff,daysUntilRace,percent,getProgress,validateActivity,validateGoal,trackingDays,trackingWeekLabel,firstTrackingWeek,onboardingStage,getPersonalProgress} from "../docs/model.js";
 test("Monday-to-Sunday weeks cross year and month boundaries",()=>{
  assert.equal(weekStart("2027-01-01"),"2026-12-28");
  assert.equal(weekEnd("2026-12-28"),"2027-01-03");
@@ -52,4 +52,27 @@ test("account creation starts a partial week and excludes earlier activity",()=>
  assert.equal(validateActivity({kind:"run",miles:2,activity_date:start},"2027-01-02",start).miles,2);
  const s={members:[{user_id:"a",start_date:start}],goals:[],activities:[{user_id:"a",kind:"run",miles:5,activity_date:"2026-12-31"},{user_id:"a",kind:"run",miles:2,activity_date:start}]};
  assert.equal(getProgress(s,"a",w).miles,2);
+});
+
+
+test("production setup requires verified owner connection before initial goals",()=>{
+ const s={me:"new",crew:{id:"g"},goals:[{user_id:"other"}]};
+ assert.equal(onboardingStage(s,null,null),"checking");
+ assert.equal(onboardingStage(s,{connected:true},"other"),"checking");
+ assert.equal(onboardingStage(s,{connected:false},"new"),"connect");
+ assert.equal(onboardingStage(s,{connected:true},"new"),"goals");
+ assert.equal(onboardingStage({...s,goals:[{user_id:"new",week_start:"2026-12-28"}]},{connected:true},"new"),"ready");
+ assert.equal(onboardingStage({...s,goals:[{user_id:"new"}]},{connected:false},"new"),"connect");
+ assert.equal(onboardingStage(s,null,null,false),"ready");
+});
+test("existing goals, lifts and historical manual runs survive reconnection without double counting",()=>{
+ const s={...snapshot,me:"a",crew:{id:"g"}}, week="2026-12-28";
+ const before=JSON.stringify(s);
+ const synced={connected:true,ready:true,week,runs:[{source:"strava",kind:"run",miles:3.05,activity_date:"2027-01-01"}]};
+ const p=getPersonalProgress(s,"a",week,synced);
+ assert.equal(p.miles,3.05);assert.equal(p.lifts,1);assert.equal(p.runGoal,8);
+ assert.equal(getPersonalProgress(s,"b",week,synced).miles,2);
+ assert.equal(onboardingStage(s,{connected:false},"a"),"connect");
+ assert.equal(onboardingStage(s,synced,"a"),"ready");
+ assert.equal(JSON.stringify(s),before);
 });
