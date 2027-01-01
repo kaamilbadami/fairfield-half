@@ -75,3 +75,5 @@ export async function saveActivity(activity,id=null){
 }
 export async function deleteActivity(id){if(!connected)return demoMutation(d=>d.activities=d.activities.filter(a=>!(a.id===id&&a.user_id===d.me)));return rpc("fairfield_delete_activity",{activity_id:id});}
 export async function toggleReaction(id){if(!connected)return demoMutation(d=>{const a=d.activities.find(x=>x.id===id);if(!a)throw new Error("Activity not found.");a.reactions=a.reactions.includes(d.me)?a.reactions.filter(x=>x!==d.me):[...a.reactions,d.me];});return rpc("fairfield_react",{activity_id:id});}
+
+export function strava(action,week){if(!connected)return Promise.resolve({connected:false,runs:[],week});return request("/functions/v1/fairfield-strava",{action,week},true);}
