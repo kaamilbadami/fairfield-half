@@ -1,13 +1,16 @@
 export const RACE_DATE = "2027-06-06";
 export const PALETTE = ["#415d30","#305c64","#68523f","#575178","#445568","#76524d"];
-export const localDate = (d=new Date()) => [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
-export const parseDate = str => {const [y,m,d]=str.split("-").map(Number);return new Date(y,m-1,d,12);};
-export const moveDate=(str,n)=>{const d=parseDate(str);d.setDate(d.getDate()+n);return localDate(d)};
-export const weekStart=(str=localDate())=>{const d=parseDate(str);return moveDate(str,-((d.getDay()+6)%7))};
+export const localDate = (d=new Date()) => {
+ const p=new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(d);
+ return ["year","month","day"].map(k=>p.find(x=>x.type===k).value).join("-");
+};
+export const parseDate = str => {const [y,m,d]=str.split("-").map(Number);return new Date(Date.UTC(y,m-1,d,12));};
+export const moveDate=(str,n)=>{const d=parseDate(str);d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
+export const weekStart=(str=localDate())=>{const d=parseDate(str);return moveDate(str,-((d.getUTCDay()+6)%7))};
 export const weekEnd=str=>moveDate(str,6);
 export const dayDiff=(a,b)=>Math.round((Date.parse(b+"T12:00:00Z")-Date.parse(a+"T12:00:00Z"))/86400000);
 export const daysUntilRace=(today=localDate())=>Math.max(0,dayDiff(today,RACE_DATE));
-export const shortDate=(date,options={month:"short",day:"numeric"})=>parseDate(date).toLocaleDateString("en-US",options);
+export const shortDate=(date,options={month:"short",day:"numeric"})=>parseDate(date).toLocaleDateString("en-US",{...options,timeZone:"America/New_York"});
 export const weekLabel=w=>shortDate(w)+" – "+shortDate(weekEnd(w));
 export const accountStart=(snapshot,userId)=>snapshot?.members?.find(m=>m.user_id===userId)?.start_date||null;
 export const firstTrackingWeek=start=>start?weekStart(start):null;
@@ -36,7 +39,7 @@ export function validateGoal(miles,lifts){
 export function validateActivity({kind,miles,activity_date,note,title},today=localDate(),start=null){
  const n=Number(miles||0);if(!["run","lift","rest"].includes(kind))throw new Error("Choose an activity.");
  if(kind==="run"&&(!Number.isFinite(n)||n<=0||n>150))throw new Error("Enter a valid positive mileage.");
- if(!/^\d{4}-\d{2}-\d{2}$/.test(activity_date)||Number.isNaN(parseDate(activity_date).getTime())||localDate(parseDate(activity_date))!==activity_date||activity_date>today)throw new Error("Choose a valid date, no later than today.");
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(activity_date)||Number.isNaN(parseDate(activity_date).getTime())||parseDate(activity_date).toISOString().slice(0,10)!==activity_date||activity_date>today)throw new Error("Choose a valid date, no later than today.");
  if(start&&activity_date<start)throw new Error("Choose a date on or after your account start date.");
  return {kind,miles:kind==="run"?Math.round(n*100)/100:0,activity_date,note:String(note||"").trim().slice(0,180),title:kind==="lift"?String(title||"").trim().slice(0,60):""};
 }
@@ -63,3 +66,4 @@ export function validateManualCheckIn(activity){
  if(!["lift","rest"].includes(activity.kind))throw new Error("Add runs in Strava. They sync automatically.");
  return activity;
 }
+

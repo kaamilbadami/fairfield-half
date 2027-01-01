@@ -1,3 +1,4 @@
+import {easternClock,reminderWindow,validSubscription,sendReminder,deliverPush} from "./reminders.ts";
 import {easternDate,dayShift,validDate,monday,epochBounds,normalizeRuns,publicRuns,allowedScope} from "./core.ts";
 const BASE=Deno.env.get("SUPABASE_URL")||"";
 const SERVICE=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"";
@@ -108,6 +109,7 @@ async function callback(url){
  const rows=await rest(query("ff_strava_states",{state:eq(state),expires_at:"gt."+new Date().toISOString()}),"DELETE",undefined,"return=representation");
  const uid=rows?.[0]?.user_id;
  if(!uid||url.searchParams.has("error")||!url.searchParams.get("code")||!allowedScope(url.searchParams.get("scope")))return redirect("cancelled");
+ if(!await rpc("ff_strava_start",{p_user:uid}))return redirect("error");
  if(await connection(uid))return redirect("connected");
  let result;
  try {
@@ -137,7 +139,7 @@ async function webhook(req,url,key){
   if(e.object_type==="athlete"&&String(e.updates?.authorized)==="false"){await forget(c.user_id);return;}
   if(e.object_type==="activity"&&["create","update","delete"].includes(e.aspect_type)){
    // Invalidate cached weeks on any event; authoritative listing reconciles changes and deletions.
-   await rest(query("ff_strava_runs",{user_id:eq(c.user_id)}),"DELETE");
+   await rpc("ff_strava_invalidate",{p_user:c.user_id});
    await sync(c.user_id).catch(()=>{});
   }
  })().catch(()=>{});
@@ -149,7 +151,26 @@ async function cron(req){
  const ctl=await control();if(req.method!=="POST"||!ctl||req.headers.get("x-sync-key")!==ctl.cron_key)return json({error:"Forbidden"},403);
  if(!ctl.subscription_id)return json({ok:true,configured:false});
  const all=await rest("ff_strava_connections?select=user_id&limit=10");
- const results=await Promise.allSettled(all.map(c=>sync(c.user_id)));
+ const clock=easternClock(),week=monday(clock.date);
+ const results=await Promise.allSettled(all.map(async ({user_id:uid})=>{
+  const synced=await sync(uid,week);
+  // Reconcile the previous week through Wednesday, including Sunday runs
+  // uploaded late. Do not send anything if the prerequisite sync failed.
+  let previous=null;
+  if(["Mon","Tue","Wed"].includes(clock.weekday)){
+   const prevWeek=dayShift(week,-7);
+   try{if(await sync(uid,prevWeek))previous=await rpc("ff_daily_data",{p_user:uid,p_week:prevWeek});}catch{}
+  }
+  if(!synced)return false;
+  try{
+   const prefs=await one("ff_reminder_preferences",{user_id:eq(uid)});
+   if(reminderWindow(prefs,clock)){
+    const current=await rpc("ff_daily_data",{p_user:uid,p_week:week});
+    await sendReminder({uid,rest,rpc,query,eq,clock,current,previous,prefs});
+   }
+  }catch{/* No notification on unavailable data or push setup. */}
+  return true;
+ }));
  return json({ok:true,synced:results.filter(r=>r.status==="fulfilled"&&r.value===true).length});
 }
 async function handler(req){
@@ -164,8 +185,39 @@ async function handler(req){
   if(req.method!=="POST")return json({error:"Method not allowed"},405);
   if(req.headers.get("origin")&&req.headers.get("origin")!==ORIGIN)return json({error:"Forbidden"},403);
   const uid=await user(req),body=await req.json(),week=body.week||monday();
+  if(!["disconnect","push-remove"].includes(body.action)&&!await rpc("ff_strava_start",{p_user:uid}))throw new Failure("Join a group first.",403);
   switch(body.action){
    case "status":return json(await status(uid,week));
+   case "push-config":{
+    // Membership is checked by the same owner-only daily RPC.
+    await rpc("ff_daily_data",{p_user:uid,p_week:monday()});
+    const publicKey=Deno.env.get("VAPID_PUBLIC_KEY")||"";
+    return json({configured:!!(publicKey&&Deno.env.get("VAPID_PRIVATE_KEY")&&Deno.env.get("VAPID_SUBJECT")),publicKey});
+   }
+   case "push-device":{
+    if(typeof body.endpoint!=="string"||body.endpoint.length>2048)throw new Failure("Invalid subscription.",400);
+    return json({registered:!!await one("ff_push_subscriptions",{user_id:eq(uid),endpoint:eq(body.endpoint),select:"id"})});
+   }
+   case "push-register":{
+    const sub=body.subscription;
+    if(!validSubscription(sub))throw new Failure("Unsupported push subscription.",400);
+    if(!Deno.env.get("VAPID_PUBLIC_KEY")||!Deno.env.get("VAPID_PRIVATE_KEY")||!Deno.env.get("VAPID_SUBJECT"))throw new Failure("Notifications are not configured yet.",503);
+    if(!await rpc("ff_push_register",{p_user:uid,p_endpoint:sub.endpoint,p_key:sub.keys.p256dh,p_auth:sub.keys.auth}))throw new Failure("This device subscription is already registered or the five-device limit was reached. Remove an old device and try again.",409);
+    return json({registered:true});
+   }
+   case "push-test":{
+    if(typeof body.endpoint!=="string"||body.endpoint.length>2048)throw new Failure("Invalid subscription.",400);
+    const device=await rpc("ff_push_test_claim",{p_user:uid,p_endpoint:body.endpoint});
+    if(!device)throw new Failure("Enable notifications first, or wait 10 minutes between tests.",429);
+    try{await deliverPush(device,{title:"Fairfield Half",body:"Notifications are working on this device.",tag:"ff-test"});}
+    catch(e){if([404,410].includes(e?.statusCode))await rest(query("ff_push_subscriptions",{id:eq(device.id),user_id:eq(uid)}),"DELETE");throw new Failure("Test could not be delivered. Re-enable notifications and try again.");}
+    return json({accepted:true});
+   }
+   case "push-remove":{
+    if(typeof body.endpoint!=="string"||body.endpoint.length>2048)throw new Failure("Invalid subscription.",400);
+    await rest(query("ff_push_subscriptions",{user_id:eq(uid),endpoint:eq(body.endpoint)}),"DELETE");
+    return json({removed:true});
+   }
    case "begin":{
     if(await connection(uid))throw new Failure("Disconnect the existing Strava account first.",409);
     // Use a one-time state bound to this authenticated Fairfield account. No secrets go to the browser.
@@ -196,3 +248,4 @@ async function handler(req){
  }catch(e){return json({error:e instanceof Failure?e.message:"Request failed. Try again shortly."},e instanceof Failure?e.status:503);}
 }
 Deno.serve(handler);
+

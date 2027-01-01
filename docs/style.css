@@ -52,3 +52,8 @@
  .bottom-nav:not(.hidden){position:relative;inset:auto;padding-bottom:calc(8px + env(safe-area-inset-bottom))}
  #main{padding-bottom:24px}
 }
+
+
+/* Private daily check-in states. Upcoming/due dates retain the existing neutral circle. */
+.day-icon.pending-sync { border-style: dashed; color: var(--muted); }
+#notification-form input[type="checkbox"] { width:auto; min-height:0; margin-right:.4rem; }

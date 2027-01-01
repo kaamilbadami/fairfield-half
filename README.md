@@ -5,8 +5,8 @@ A mobile-first social fitness app for a small running group training for the Jun
 ## What's included
 
 - Individual mileage and lifting-session goals for each Monday–Sunday week, editable at any time.
-- Simple run, lift and rest-day check-ins; no sets/reps or GPS required.
-- Private invite-code groups (including groups of 5+), individual progress, activity feed, kudos and editable activity history.
+- Private synced Strava runs, manual lift and explicit rest-day check-ins; no sets/reps or GPS required.
+- Private invite-code groups (including groups of 5+), individual progress, shared lift/rest activity feed and editable activity history.
 - Race countdown, home-screen installation and a responsive mobile layout.
 - Local demo with clearly labeled fictional data; it never sends demo activity to a server.
 
@@ -48,7 +48,7 @@ In GitHub repository Settings → Pages, set Source to Deploy from a branch, bra
 
 All five tables have row-level security enabled and direct client permissions revoked. Authenticated RPCs derive the caller from `auth.uid()`; only same-group data is returned, and only the caller's own goals/check-ins are editable. A high-entropy invite code is the membership gate. All group members can share the invite code. Do not post it publicly.
 
-This version has automatic Strava sync but no Apple Health integration, training prescriptions, push notifications, money stakes, password reset UI or admin-managed training plans. The home-screen app uses HTTPS and caches its static shell, but live group data requires a network connection. Account and group deletion can be handled through Supabase administration. The code is not a substitute for testing the live backend and its security before broad use.
+This version has automatic Strava sync but no Apple Health integration, training prescriptions, money stakes, password reset UI or admin-managed training plans. The home-screen app uses HTTPS and caches its static shell, but live group data requires a network connection. Account and group deletion can be handled through Supabase administration. The code is not a substitute for testing the live backend and its security before broad use.
 
 ## Automatic database updates (existing Fairfield Half project)
 
@@ -75,8 +75,8 @@ Fairfield Half is the group's first challenge, not necessarily its permanent ide
 
 ### Near term — Fairfield Half
 - Validate onboarding, iPhone installation, Strava sync and daily check-ins with the group.
-- Add opt-in push notifications and personalized reminders for incomplete daily check-ins; avoid duplicate reminders.
-- Evaluate durable daily accountability tracking and shared run-completion check-ins only if Strava's data-sharing rules permit them. Keep imported running statistics private.
+- Deploy and validate opt-in Web Push and private daily accountability on real iPhones; verify reminder preferences and no duplicate delivery.
+- Evaluate shared run-completion check-ins only if Strava's data-sharing rules permit them. Keep imported running statistics and derived check-in status private. Do not permanently retain Strava-derived history.
 
 ### Later — reusable group challenges
 - Allow groups to create named challenges with start/end dates, personal goals, daily or weekly check-ins, progress and reminders.
@@ -85,3 +85,29 @@ Fairfield Half is the group's first challenge, not necessarily its permanent ide
 - Consider a broader app name only after the group demonstrates sustained engagement. Preserve existing accounts, groups and challenge history during any transition.
 
 These are planned ideas, not implemented features. Prioritize based on actual group usage and feedback.
+
+
+## Daily check-ins and Web Push (release 20270101230000)
+
+The existing app uses Eastern calendar dates (America/New_York, automatic DST), even when traveling. Every day from account creation, a synced Strava run, logged lift or explicit rest day completes the personal check-in. No exercise requirement or lockout. A current day with successful recent coverage is due until completed. Earlier days stay pending until authoritative coverage after the end of the following day; after that they can be marked missed. Upcoming days are neutral. Edits/deletions recompute status; multiple activities count as a single completed day. Legacy manual runs are preserved but cannot create a new verified running check-in.
+
+Daily status comes from the backend, not a browser streak. Manual records persist, but Strava-derived status and empty-list coverage expire with the six-day cache. Previous weeks are fetched when viewed, so old running results may be pending until resynced. Webhook events invalidate cache and coverage, and an in-flight listing that predates the event cannot overwrite the invalidation. Current week is reconciled every 30 minutes and the previous week through Wednesday, with owner-only on-demand week fetches thereafter. The service does not share derived check-in status with group members: the [API agreement](https://www.strava.com/legal/api) and [API policy](https://www.strava.com/legal/api_policy) have differing sharing language; no permission is assumed.
+
+### One-time production setup
+
+1. Confirm the Supabase GitHub integration deployed **only** migration `20270101230000_daily_push.sql` and the updated `fairfield-strava` function (JWT verification remains off at gateway because the existing handler validates user JWTs, OAuth state and cron/webhook secrets itself). Do not rerun the base schema. If automatic function deployment does not happen, use a local git checkout with Supabase CLI: `supabase login`, `supabase link --project-ref rkngalzxcybsfmbzhiet`, then `supabase functions deploy fairfield-strava --no-verify-jwt`. The function imports the pinned npm package web-push 3.6.7.
+2. On your own computer, generate one VAPID key pair using `npx web-push generate-vapid-keys`. Never paste the private key into GitHub, chat, frontend configuration or screenshots. In [Supabase Edge Function Secrets](https://supabase.com/dashboard/project/rkngalzxcybsfmbzhiet/functions/secrets) add `VAPID_PUBLIC_KEY` (Public Key), `VAPID_PRIVATE_KEY` (Private Key), and `VAPID_SUBJECT` (a contact URL or `mailto:YOUR_EMAIL`). Keep the key pair stable; rotating requires users to re-enable their devices. The public key is served to authenticated members; the private key never leaves the server.
+3. Check the existing `fairfield-strava-sync` job in Supabase Cron: it runs every 30 minutes and now also attempts reminders after a successful sync. No new cron secret or scheduler is needed. If the migration did not deploy, apply only the new migration via SQL Editor, then verify Settings → App updates → Database status Ready.
+4. Actual iPhone test: iOS 16.4+, open the site in Safari → Share → Add to Home Screen (Open as Web App if offered). Launch from the icon, sign in, finish goals and tap Enable notifications at onboarding or Settings → Notifications → Enable on this device. Accept Apple's prompt. Tap **Send test notification**, then confirm it appears on the iPhone (check Focus and notification settings). A successful HTTP response means the push service accepted the message, not that iOS displayed it. To test scheduled reminders, choose the next half-hour reminder time outside quiet hours on a day without a check-in; keep the app closed and observe the notification within the hour. Log a rest day or lift and verify no new incomplete reminder next time; an already claimed notification cannot be recalled. Test with your own account before asking friends to enable notifications.
+
+### Reminder behavior
+
+Opt-in, default 8 PM Eastern, configurable in half-hour intervals. Default quiet hours 10 PM–8 AM Eastern. One automatic notification per account per day, sent once to each registered device (maximum five); weekly summary Mon–Wed, progress Thu–Sat, and celebrations Wed–Sun. Missed-check-in reminders take priority; weekly messages can be suppressed if every eligible day has an incomplete check-in. No daily reminder after a completed check-in; no reminder when recent Strava reconciliation fails. Weekly summaries and goal updates are computed privately from owner data; notifications may appear on the device lock screen. Settings supports account-wide enable/disable, per-device registration/removal, and category toggles. Denied permission is nonblocking. Expired endpoints (HTTP 404/410) are removed, and users can re-enable a device. A test push is rate-limited to one per device per 10 minutes and is separate from automatic reminders.
+
+Database uniqueness claims prevent duplicates from overlapping jobs and retries; the tradeoff is that ambiguous delivery failures are not retried (at-most-once dispatch, not guaranteed delivery). The service drops attempts on unavailable data and respects quiet hours at dispatch; device delivery timing and Focus are controlled by iOS. Only short-lived claim metadata is kept, never payload text. Subscription records are service-only, membership-bound, and deleted on account deletion. Sign-out unregisters the local device; account-wide disable stops automatic reminders on all devices.
+
+### Cost and verification
+
+Apple's standards-based Web Push for installed Home Screen web apps needs no Apple Developer account. Supabase Free currently includes 500,000 Edge Function invocations/month; the existing cron runs about 1,488 times in a 31-day month. With five users, this workload should remain within free quotas and the existing Strava rate limits; hosting limits remain subject to provider changes. See [WebKit](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/) and [Supabase limits](https://supabase.com/docs/guides/functions/pricing).
+
+Run `npm test` and `npm run build`. Unit tests cover timezone/DST, schedules, quiet hours, notification selection, endpoint validation, owner-only boundaries, and SQL uniqueness/retention declarations. The mocked push client/service-worker tests exercise permission denial, registration, removal and notification click routing. Run the rollback-only `tests/daily-push-db.sql` against an isolated local Supabase database to exercise actual PostgreSQL daily status, invalidation, duplicate claims and privilege checks. These Node tests are not live PostgreSQL, Edge runtime, or iPhone delivery tests. Verify migration version, function logs and real push acceptance separately.

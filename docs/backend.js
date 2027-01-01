@@ -78,3 +78,8 @@ export async function toggleReaction(id){if(!connected)return demoMutation(d=>{c
 
 export function strava(action,week){if(!connected)return Promise.resolve({connected:false,runs:[],week});return request("/functions/v1/fairfield-strava",{action,week},true);}
 
+
+export const dailyStatus=week=>rpc("fairfield_daily_status",{p_week:week});
+export const reminderPreferences=()=>rpc("fairfield_reminder_preferences",{});
+export const saveReminders=p=>rpc("fairfield_save_reminders",{p_enabled:p.enabled,p_minute:p.reminder_minute,p_quiet_start:p.quiet_start,p_quiet_end:p.quiet_end,p_daily:p.daily,p_weekly:p.weekly,p_celebrations:p.celebrations});
+export const pushRequest=(action,args={})=>request("/functions/v1/fairfield-strava",{action,...args},true);

@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import vm from 'node:vm';
+const path=new URL('../docs/push.js',import.meta.url);
+const text=(await readFile(path,'utf8')).replace('import * as db from "./backend.js";','const db=globalThis.__pushTestDb;');
+const events=[];
+const key=Buffer.concat([Buffer.from([4]),Buffer.alloc(64)]).toString('base64url');
+globalThis.__pushTestDb={pushRequest:async(action,args)=>{
+ events.push(action);
+ if(action==='push-config')return {configured:true,publicKey:key};
+ if(action==='push-device')return {registered:true};
+ return {registered:true};
+}};
+globalThis.window=globalThis;
+globalThis.PushManager=function(){};
+let sub=null,permission='denied';
+globalThis.Notification={get permission(){return permission;},requestPermission(){events.push('permission');return Promise.resolve(permission);}};
+const subscription={endpoint:'https://web.push.apple.com/test',toJSON(){return {endpoint:this.endpoint,keys:{}};},async unsubscribe(){events.push('unsubscribe');sub=null;return true;}};
+const reg={pushManager:{async getSubscription(){return sub;},async subscribe(){events.push('subscribe');return sub=subscription;}}};
+Object.defineProperty(globalThis,'navigator',{configurable:true,value:{serviceWorker:{register:async()=>reg,ready:Promise.resolve(reg)}}});
+const push=await import('data:text/javascript;base64,'+Buffer.from(text).toString('base64'));
+test('permission request precedes networking; denial is non-destructive; opt in and remove',async()=>{
+ await assert.rejects(push.enablePush(),/Notifications are off/);
+ assert.deepEqual(events,['permission']);
+ events.length=0;permission='granted';
+ await push.enablePush();
+ assert.deepEqual(events,['permission','push-config','subscribe','push-register']);
+ assert.equal(await push.currentSubscription(),subscription);
+ await push.disableDevice();assert.equal(sub,null);assert.deepEqual(events.slice(-2),['push-remove','unsubscribe']);
+});
+test('service worker displays push and constrains notification click to app scope',async()=>{
+ const source=await readFile(new URL('../docs/sw.js',import.meta.url),'utf8'),handlers={};
+ let shown,opened;
+ const self={addEventListener:(n,f)=>{handlers[n]=f;},registration:{scope:'https://example.com/fairfield-half/',showNotification:async(t,o)=>{shown={t,o};}},clients:{matchAll:async()=>[],openWindow:async u=>{opened=u;}}};
+ vm.runInNewContext(source,{self,URL,Promise});
+ let work;
+ handlers.push({data:{json:()=>({title:'Test',body:'Hello',week:'2027-01-04',url:'https://evil.example'})},waitUntil:p=>{work=p;}});
+ await work;assert.equal(shown.t,'Test');assert.equal(shown.o.data.week,'2027-01-04');
+ handlers.notificationclick({notification:{data:{week:'2027-01-04',url:'https://evil.example'},close(){}},waitUntil:p=>{work=p;}});
+ await work;assert.equal(opened,'https://example.com/fairfield-half/?week=2027-01-04');
+});
