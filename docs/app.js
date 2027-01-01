@@ -37,7 +37,7 @@ function dateSelector(){return '<div class="date-switch"><button class="icon-but
 function stat(kind,p){
  const run=kind==="run",value=run?p.miles:p.lifts,goal=run?p.runGoal:p.liftGoal,pct=run?p.rp:p.lp,accent=run?"var(--lime)":"var(--cyan)";
  const noTarget=goal===null?"Not set":goal===0?"No target":pct+"% of goal";
- const remain=goal>0?(value>=goal?"Goal met":numberFmt(goal-value)+(run?" mi":" lifts")+" left"):p.target?"Planned recovery":"Set a target";
+ const remain=goal>0?(value>=goal?"Goal met":numberFmt(goal-value)+(run?" mi":" lifts")+" left"):p.target?"Planned recovery":"";
  return '<section class="card stat" style="--accent:'+accent+'"><div class="stat-name">'+icon(kind)+(run?"Running":"Lifting")+'</div><div class="stat-value">'+numberFmt(value)+' <small>'+(goal===null?(run?"mi":"sessions"):"/ "+numberFmt(goal)+(run?" mi":" lifts"))+'</small></div>'+progressBar(pct,accent)+'<div class="progress-meta"><span>'+esc(noTarget)+'</span><strong>'+esc(remain)+'</strong></div></section>';
 }
 function weekStrip(p){return '<div class="week-strip">'+Array.from({length:7},(_,i)=>{const d=moveDate(selectedWeek,i),today=d===localDate(),acts=p.acts.filter(a=>a.activity_date===d),work=acts.some(a=>a.kind!=="rest"),rest=acts.length&&!work;return '<div class="week-day'+(today?" today":"")+'"><span>'+["M","T","W","T","F","S","S"][i]+'</span><span class="day-icon'+(work?" done":rest?" rest":"")+'" title="'+esc(shortDate(d))+'">'+(work?icon("check"):rest?icon("rest"):parseInt(d.slice(-2),10))+'</span></div>'}).join("")+'</div>'}
