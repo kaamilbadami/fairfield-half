@@ -36,7 +36,9 @@ export function acceptAuthRedirect(){
  if(hash.has("access_token")){setSession(normalizeSession(Object.fromEntries(hash)));history.replaceState(null,"",location.pathname+location.search);}
 }
 export async function auth(action,email,password){
- const result=await request(action==="signup"?"/auth/v1/signup":"/auth/v1/token?grant_type=password",{email,password});
+ const returnTo=new URL("./",window.location.href).href;
+ const endpoint=action==="signup"?"/auth/v1/signup?redirect_to="+encodeURIComponent(returnTo):"/auth/v1/token?grant_type=password";
+ const result=await request(endpoint,{email,password});
  const s=normalizeSession(result);if(s)setSession(s);
  return !!s;
 }
