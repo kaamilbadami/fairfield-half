@@ -19,7 +19,7 @@ async function request(path,body,auth=false){
  try{response=await fetch(URL_BASE+path,{method:"POST",headers:{apikey:KEY,Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(body||{})});}
  catch{throw new Error("Couldn't connect. Check your internet connection and try again.");}
  let result; try{result=await response.json()}catch{result={}};
- if(!response.ok)throw new Error(result.msg||result.message||result.error_description||result.error||"Request failed ("+response.status+").");
+ if(!response.ok)throw new Error(String(result.msg||result.message||result.error_description||result.error||"Request failed ("+response.status+").").replace(/\bcrew\b/gi,"group"));
  return result;
 }
 function normalizeSession(res){if(!res.access_token)return null;return {access_token:res.access_token,refresh_token:res.refresh_token,expires_at:Number(res.expires_at)||Math.floor(Date.now()/1000)+Number(res.expires_in||3600),user:res.user};}
@@ -58,7 +58,7 @@ function saveDemo(d){localStorage.setItem(DEMO_KEY,JSON.stringify(d));return d;}
 const demoMutation=fn=>{const d=getDemo();fn(d);return saveDemo(d)};
 export function resetDemo(){localStorage.removeItem(DEMO_KEY);return saveDemo(seed())}
 export async function getSnapshot(){if(!connected)return saveDemo(getDemo());if(!session)return null;return rpc("fairfield_snapshot",{});}
-export async function createCrew(name,crewName){name=cleanName(name);crewName=cleanName(crewName);if(!name||!crewName)throw new Error("Enter your name and a crew name.");if(!connected)throw new Error("Demo crew only.");return rpc("fairfield_create_crew",{display_name:name,crew_name:crewName});}
+export async function createCrew(name,crewName){name=cleanName(name);crewName=cleanName(crewName);if(!name||!crewName)throw new Error("Enter your name and a group name.");if(!connected)throw new Error("Demo group only.");return rpc("fairfield_create_crew",{display_name:name,crew_name:crewName});}
 export async function joinCrew(name,code){name=cleanName(name);code=String(code).trim().toUpperCase();if(!name||!code)throw new Error("Enter your name and the invite code.");return rpc("fairfield_join_crew",{display_name:name,join_code:code});}
 export async function setName(name){name=cleanName(name);if(!name)throw new Error("Enter a name.");if(!connected)return demoMutation(d=>d.members.find(m=>m.user_id===d.me).name=name);return rpc("fairfield_set_name",{display_name:name});}
 export async function saveGoal(week,miles,lifts){
