@@ -1,4 +1,4 @@
-const CACHE = "fairfield-shell-v5";
+const CACHE = "fairfield-shell-v6";
 const ASSETS = ["./", "./index.html", "./style.css", "./app.js", "./updates.js", "./release.js", "./model.js", "./backend.js", "./config.js", "./privacy.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS))); self.skipWaiting(); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k=>k.startsWith("fairfield-shell-")&&k!==CACHE).map(k=>caches.delete(k))))); self.clients.claim(); });
@@ -12,3 +12,4 @@ self.addEventListener("fetch", e => {
     return response;
   }).catch(async()=> (await caches.match(e.request)) || (e.request.mode==="navigate" ? await caches.match("./") : undefined) || new Response("Offline",{status:503})));
 });
+
