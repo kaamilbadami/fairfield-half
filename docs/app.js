@@ -32,7 +32,7 @@ const member=id=>snapshot.members.find(m=>m.user_id===id)||{name:"Former member"
 const avatar=id=>{const i=Math.max(0,snapshot.members.findIndex(m=>m.user_id===id));return '<span class="avatar" style="--av:'+PALETTE[i%PALETTE.length]+'">'+esc(initials(member(id).name))+'</span>'};
 function toast(message,error=false){const el=$("#toast");el.textContent=message;el.className="toast"+(error?" error-toast":"");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.add("hidden"),3500);}
 function notice(text){const n=$("#notice");n.textContent=text||"";n.classList.toggle("hidden",!text);}
-const actText=a=>a.kind==="run"?"Ran "+numberFmt(a.miles)+" mi":a.kind==="lift"?"Lifted":"Recovery check-in";
+const actText=a=>a.kind==="run"?"Ran "+numberFmt(a.miles)+" mi":a.kind==="lift"?(a.title?"Lift · "+a.title:"Lifted"):"Rest day";
 const sortedActs=()=>snapshot.activities.filter(a=>!accountStart(snapshot,a.user_id)||a.activity_date>=accountStart(snapshot,a.user_id)).sort((a,b)=>b.activity_date.localeCompare(a.activity_date)||b.created_at.localeCompare(a.created_at));
 const empty=t=>'<div class="empty">'+esc(t)+'</div>';
 const button=(label,action,style="button",ic="")=>'<button type="button" class="'+style+'" data-action="'+action+'">'+(ic?icon(ic):"")+esc(label)+'</button>';
@@ -41,7 +41,7 @@ function dateSelector(){return '<div class="date-switch"><button class="icon-but
 function stat(kind,p){
  const run=kind==="run",value=run?p.miles:p.lifts,goal=run?p.runGoal:p.liftGoal,pct=run?p.rp:p.lp,accent=run?"var(--lime)":"var(--cyan)";
  const noTarget=goal===null?"Not set":goal===0?"No target":pct+"% of goal";
- const remain=goal>0?(value>=goal?"Goal met":numberFmt(goal-value)+(run?" mi":" lifts")+" left"):p.target?"Planned recovery":"";
+ const remain=goal>0?(value>=goal?"Goal met":numberFmt(goal-value)+(run?" mi":" lifts")+" left"):"";
  return '<section class="card stat" style="--accent:'+accent+'"><div class="stat-name">'+icon(kind)+(run?"Running":"Lifting")+'</div><div class="stat-value">'+numberFmt(value)+' <small>'+(goal===null?(run?"mi":"sessions"):"/ "+numberFmt(goal)+(run?" mi":" lifts"))+'</small></div>'+progressBar(pct,accent)+'<div class="progress-meta"><span>'+esc(noTarget)+'</span><strong>'+esc(remain)+'</strong></div></section>';
 }
 function weekStrip(p){const days=trackingDays(selectedWeek,myStart());return '<div class="week-strip" style="grid-template-columns:repeat('+Math.max(1,days.length)+',1fr)">'+days.map(({date:d,weekday:i})=>{const today=d===localDate(),acts=p.acts.filter(a=>a.activity_date===d),work=acts.some(a=>a.kind!=="rest"),rest=acts.length&&!work;return '<div class="week-day'+(today?" today":"")+'"><span>'+["M","T","W","T","F","S","S"][i]+'</span><span class="day-icon'+(work?" done":rest?" rest":"")+'" title="'+esc(shortDate(d))+'">'+(work?icon("check"):rest?icon("rest"):parseInt(d.slice(-2),10))+'</span></div>'}).join("")+'</div>'}
@@ -49,7 +49,7 @@ function memberRow(m){
  const p=getProgress(snapshot,m.user_id,selectedWeek),mine=m.user_id===snapshot.me;
  const line=(label,val,goal,pct,accent)=>'<div class="member-line"><span>'+label+'</span>'+progressBar(pct,accent)+'<strong>'+numberFmt(val)+(goal===null?" · no goal":" / "+numberFmt(goal))+'</strong></div>';
  const notStarted=m.start_date&&m.start_date>weekEnd(selectedWeek);
- const chip=notStarted?"Not started":p.complete?"On target":p.score===null?(p.target?"Recovery week":"No goals set"):p.score+"%";
+ const chip=notStarted?"Not started":p.complete?"Goals met":p.score===null?(p.target?"No targets":"No goals set"):p.score+"%";
  return '<div class="crew-member"><div class="row">'+avatar(m.user_id)+'<div class="spacer member-name">'+esc(m.name)+(mine?"<small>You</small>":"")+'</div><span class="pill'+(p.complete?"":" pending")+'">'+chip+'</span></div><div class="member-lines">'+line("Miles",p.miles,p.runGoal,p.rp,"var(--lime)")+line("Lifts",p.lifts,p.liftGoal,p.lp,"var(--cyan)")+'</div></div>';
 }
 function feedItem(a){
@@ -57,51 +57,51 @@ function feedItem(a){
  return '<article class="feed-item">'+avatar(a.user_id)+'<div class="feed-text"><strong>'+esc(member(a.user_id).name)+' · '+esc(actText(a))+'</strong>'+(a.note?'<p>'+esc(a.note)+'</p>':"")+'<div class="feed-time">'+esc(shortDate(a.activity_date))+'</div></div><button class="reaction'+(liked?" liked":"")+'" data-action="react" data-id="'+esc(a.id)+'" aria-pressed="'+liked+'" aria-label="Kudos">'+icon("heart")+'<span>'+(a.reactions||[]).length+'</span></button></article>';
 }
 function crewCard(){return '<section class="card stack"><div class="section-head"><h2>Group this week</h2>'+button("View group","crew","button compact ghost")+'</div><div class="crew-list">'+snapshot.members.map(memberRow).join("")+'</div></section>'}
-function feedCard(n=5){const acts=sortedActs().slice(0,n);return '<section class="card stack"><div class="section-head"><h2>Recent check-ins</h2>'+button("All activity","activity","button compact ghost")+'</div><div class="feed-list">'+(acts.length?acts.map(feedItem).join(""):empty("No check-ins yet. Log the first one."))+'</div></section>'}
+function feedCard(n=5){const acts=sortedActs().slice(0,n);return '<section class="card stack"><div class="section-head"><h2>Recent check-ins</h2>'+button("All activity","activity","button compact ghost")+'</div><div class="feed-list">'+(acts.length?acts.map(feedItem).join(""):empty("No activity yet."))+'</div></section>'}
 function home(){
  const p=getProgress(snapshot,snapshot.me,selectedWeek),days=daysUntilRace();
- return '<div class="section-head"><div><h1>Show up, '+esc(me()?.name||"runner")+'.</h1><p class="sub">Your training. Your pace. Same finish line.</p></div>'+button("Log activity","log","button primary","plus")+'</div>'+
+ return '<div class="section-head"><div><h1>Hi, '+esc(me()?.name||"there")+'</h1></div>'+button("Log activity","log","button primary","plus")+'</div>'+
  '<section class="hero"><div><div class="small-label">Race day</div><h2>Fairfield Half</h2><p>Sunday, June 6, 2027 · Fairfield, CT</p></div><div class="countdown"><strong>'+days+'</strong><span>Days to go</span></div></section>'+
  '<div class="section-head"><div><h2>Your week</h2><p class="sub">'+(selectedWeek===nowWeek()?"Current training week":"Selected training week")+'</p></div>'+dateSelector()+'</div>'+
  '<div class="stat-grid">'+stat("run",p)+stat("lift",p)+'</div>'+
- '<section class="card stack"><div class="section-head"><div><h2>Consistency</h2><p class="sub">Training and recovery check-ins</p></div>'+button(p.target?"Edit goals":"Set goals","goals","button compact ghost","edit")+'</div>'+weekStrip(p)+'</section>'+
+ '<section class="card stack"><div class="section-head"><div><h2>Training calendar</h2></div>'+button(p.target?"Edit goals":"Set goals","goals","button compact ghost","edit")+'</div>'+weekStrip(p)+'</section>'+
  '<div class="dashboard-grid">'+crewCard()+feedCard()+'</div>';
 }
 function crew(){
  const count=snapshot.members.length;
  return '<div class="section-head"><div><h1>'+esc(snapshot.crew.name)+'</h1><p class="sub">'+count+' '+(count===1?"member":"members")+' · Each person sets their own goals</p></div>'+button("Invite","invite","button primary","users")+'</div>'+
- '<section class="card stack"><div class="section-head"><div><h2>Weekly commitments</h2><p class="sub">Progress against personal targets, not a mileage race.</p></div>'+dateSelector()+'</div><div class="crew-list">'+snapshot.members.map(memberRow).join("")+'</div></section>'+
+ '<section class="card stack"><div class="section-head"><div><h2>Weekly goals</h2></div>'+dateSelector()+'</div><div class="crew-list">'+snapshot.members.map(memberRow).join("")+'</div></section>'+
  feedCard(12);
 }
 function activity(){
  const all=sortedActs(),mine=all.filter(a=>a.user_id===snapshot.me);
- return '<div class="section-head"><div><h1>Activity</h1><p class="sub">Every check-in counts.</p></div>'+button("Log activity","log","button primary","plus")+'</div>'+
+ return '<div class="section-head"><div><h1>Activity</h1></div>'+button("Log activity","log","button primary","plus")+'</div>'+
  '<div class="section-head"><h2>Your log</h2><span class="muted small">'+mine.length+' check-ins</span></div>'+
  '<div class="stack">'+(mine.length?mine.map(a=>'<article class="history-item"><div class="history-symbol '+esc(a.kind)+'">'+icon(a.kind)+'</div><div class="spacer"><strong>'+esc(actText(a))+'</strong><p class="muted small">'+esc(shortDate(a.activity_date,{weekday:"short",month:"short",day:"numeric"}))+(a.note?" · "+esc(a.note):"")+'</p></div><button class="icon-button" data-action="edit-activity" data-id="'+esc(a.id)+'" aria-label="Edit activity">'+icon("edit")+'</button></article>').join(""):empty("No activity logged yet."))+'</div>'+
  '<section class="card stack"><h2>Group activity</h2><div class="feed-list">'+(all.length?all.map(feedItem).join(""):empty("Your group has no activity yet."))+'</div></section>';
 }
 function settings(){
- return '<div><h1>Settings</h1><p class="muted small">Make it yours.</p></div>'+
+ return '<div><h1>Settings</h1></div>'+
  '<section class="card stack"><h2>Profile</h2><div class="row">'+avatar(snapshot.me)+'<div class="spacer"><strong>'+esc(me()?.name)+'</strong><p class="muted small">'+esc(snapshot.crew.name)+'</p></div>'+button("Edit name","name","button compact ghost")+'</div></section>'+
- '<section class="card stack"><h2>Your training</h2><p class="hint">Set your own mileage and lifting commitments. You can revise any week to account for recovery, schedules or a taper. Extra miles do not earn additional credit.</p>'+dateSelector()+button("Edit selected week","goals","button","edit")+'</section>'+
+ '<section class="card stack"><h2>Your training</h2><p class="hint">Set and edit your weekly running and lifting goals.</p>'+dateSelector()+button("Edit selected week","goals","button","edit")+'</section>'+
  '<section class="card stack"><h2>Invite friends</h2><p class="hint">Only signed-in members who join with the invite code can see shared data.</p>'+button("Group invite","invite","button","copy")+'</section>'+
  '<section class="card stack"><h2>Install the app</h2>'+(installed()?'<p class="hint">You are using the home screen app.</p>':'<div class="install-instructions"><div><strong>iPhone:</strong> Open this link in Safari, tap Share, then Add to Home Screen.</div><div><strong>Android:</strong> Open in Chrome, tap the menu, then Install app or Add to Home screen.</div></div>')+'</section>'+
  '<section class="card stack"><h2>'+(!db.connected?"Demo mode":"Account")+'</h2><p class="hint">'+(!db.connected?"Example data is saved on this device only. Group sharing is not enabled until the backend is connected.":"Training records are private to your group.")+'</p>'+(!db.connected?button("Reset demo","reset-demo","button danger"):button("Sign out","signout","button danger"))+'</section>';
 }
 function authPage(message=""){
  const signup=authMode==="signup";
- return '<div class="auth-wrap"><section class="card form-card stack"><div class="brand"><span class="mark">F<span>↗</span></span><div>FAIRFIELD HALF<span class="brand-sub">JUNE 6, 2027</span></div></div><h1>Same finish line.</h1><p class="muted">Train at your own pace and stay accountable together.</p><div class="tabs"><button data-action="auth-signin" class="'+(!signup?"selected":"")+'">Sign in</button><button data-action="auth-signup" class="'+(signup?"selected":"")+'">Create account</button></div><form id="auth-form" class="form"><label>Email<input type="email" name="email" autocomplete="email" required placeholder="you@example.com"></label><label>Password<input name="password" type="password" autocomplete="'+(signup?"new-password":"current-password")+'" required minlength="8" placeholder="At least 8 characters"></label><div class="error" id="form-error">'+esc(message)+'</div><button class="button primary" type="submit">'+(signup?"Create account":"Sign in")+'</button></form></section></div>';
+ return '<div class="auth-wrap"><section class="card form-card stack"><div class="brand"><span class="mark">F<span>↗</span></span><div>FAIRFIELD HALF<span class="brand-sub">JUNE 6, 2027</span></div></div><h1>'+(signup?"Create account":"Sign in")+'</h1><p class="muted">Fairfield Half training group</p><div class="tabs"><button data-action="auth-signin" class="'+(!signup?"selected":"")+'">Sign in</button><button data-action="auth-signup" class="'+(signup?"selected":"")+'">Create account</button></div><form id="auth-form" class="form"><label>Email<input type="email" name="email" autocomplete="email" required placeholder="you@example.com"></label><label>Password<input name="password" type="password" autocomplete="'+(signup?"new-password":"current-password")+'" required minlength="8" placeholder="At least 8 characters"></label><div class="error" id="form-error">'+esc(message)+'</div><button class="button primary" type="submit">'+(signup?"Create account":"Sign in")+'</button></form></section></div>';
 }
 function crewSetup(){
  const create=crewMode==="create",invite=new URLSearchParams(location.search).get("join")||"";
- return '<div class="auth-wrap"><section class="card form-card stack"><h1>Find your group.</h1><p class="muted">Start a group or use the code someone sent you.</p><div class="tabs"><button data-action="crew-create" class="'+(create?"selected":"")+'">Create group</button><button data-action="crew-join" class="'+(!create?"selected":"")+'">Join group</button></div><form id="crew-form" class="form"><label>Your display name<input name="name" required maxlength="40" placeholder="First name"></label>'+(create?'<label>Group name<input name="crew" required maxlength="40" value="Fairfield Half"></label>':'<label>Invite code<input name="code" required maxlength="32" value="'+esc(invite)+'" placeholder="Paste code"></label>')+'<div class="error" id="form-error"></div><button class="button primary" type="submit">'+(create?"Create group":"Join group")+'</button></form>'+button("Sign out","signout","button ghost")+'</section></div>';
+ return '<div class="auth-wrap"><section class="card form-card stack"><h1>Join or create a group</h1><p class="muted">Start a group or use the code someone sent you.</p><div class="tabs"><button data-action="crew-create" class="'+(create?"selected":"")+'">Create group</button><button data-action="crew-join" class="'+(!create?"selected":"")+'">Join group</button></div><form id="crew-form" class="form"><label>Your display name<input name="name" required maxlength="40" placeholder="First name"></label>'+(create?'<label>Group name<input name="crew" required maxlength="40" value="Fairfield Half"></label>':'<label>Invite code<input name="code" required maxlength="32" value="'+esc(invite)+'" placeholder="Paste code"></label>')+'<div class="error" id="form-error"></div><button class="button primary" type="submit">'+(create?"Create group":"Join group")+'</button></form>'+button("Sign out","signout","button ghost")+'</section></div>';
 }
 function render(){
  const logged=!!snapshot?.crew;document.body.classList.toggle("anon",!logged);
  $("#mobile-nav").classList.toggle("hidden",!logged);
  if(!logged){notice("");$("#main").innerHTML=snapshot?crewSetup():authPage();return}
  if(firstWeek()&&selectedWeek<firstWeek())selectedWeek=firstWeek();
- $("#connection").textContent=db.connected?"Group connected":"Demo";$("#connection").classList.toggle("demo",!db.connected);
+ $("#connection").textContent=db.connected?"":"Demo";$("#connection").classList.toggle("demo",!db.connected);$("#connection").classList.toggle("hidden",db.connected);
  $("#profile-button").textContent=initials(me()?.name);
  $("#page-label").textContent={home:"Overview",crew:"Group",activity:"Activity",settings:"Settings"}[view]||"Overview";
  document.querySelectorAll("[data-view]").forEach(b=>{b.classList.toggle("active",b.dataset.view===view);if(b.closest("nav"))b.setAttribute("aria-current",b.dataset.view===view?"page":"false")});
@@ -119,8 +119,8 @@ function openGoals(){
 function openLog(id=null){
  const existing=id?snapshot.activities.find(a=>a.id===id&&a.user_id===snapshot.me):null;
  if(id&&!existing)return;modalId=id;modalKind=existing?.kind||"run";
- const option=k=>'<button type="button" class="checkin-option'+(modalKind===k?" selected":"")+'" data-action="kind" data-kind="'+k+'">'+icon(k)+({run:"Run",lift:"Lift",rest:"Recovery"})[k]+'</button>';
- dialog(existing?"Edit check-in":"Log a check-in",'<form id="log-form" class="form"><div class="checkin-options">'+["run","lift","rest"].map(option).join("")+'</div><label id="miles-label" class="'+(modalKind!=="run"?"hidden":"")+'">Distance (miles)<input name="miles" type="number" min=".01" max="150" step=".01" '+(modalKind==="run"?"required":"")+' value="'+esc(existing?.kind==="run"?existing.miles:"")+'" placeholder="0.0" inputmode="decimal"></label><label>Date<input type="date" name="date" value="'+esc(existing?.activity_date||localDate())+'" min="'+esc(myStart()||"")+'" max="'+localDate()+'" required></label><label>Note (optional)<textarea name="note" rows="2" maxlength="180" placeholder="How did it go?">'+esc(existing?.note||"")+'</textarea></label><div class="error" id="form-error"></div><button class="button primary" type="submit">'+(existing?"Save changes":"Check in")+'</button>'+(existing?button("Delete check-in","delete-confirm","button danger"):"")+'</form>');
+ const option=k=>'<button type="button" class="checkin-option'+(modalKind===k?" selected":"")+'" data-action="kind" data-kind="'+k+'">'+icon(k)+({run:"Run",lift:"Lift",rest:"Rest day"})[k]+'</button>';
+ dialog(existing?"Edit activity":"Log activity",'<form id="log-form" class="form"><div class="checkin-options">'+["run","lift","rest"].map(option).join("")+'</div><label id="miles-label" class="'+(modalKind!=="run"?"hidden":"")+'">Distance (miles)<input name="miles" type="number" min=".01" max="150" step=".01" '+(modalKind==="run"?"required":"")+' value="'+esc(existing?.kind==="run"?existing.miles:"")+'" placeholder="0.0" inputmode="decimal"></label><label id="lift-title-label" class="'+(modalKind!=="lift"?"hidden":"")+'">Workout title (optional)<input name="title" maxlength="60" value="'+esc(existing?.kind==="lift"?existing.title||"":"")+'" placeholder="Upper, lower, push, pull…"></label><label>Date<input type="date" name="date" value="'+esc(existing?.activity_date||localDate())+'" min="'+esc(myStart()||"")+'" max="'+localDate()+'" required></label><label>Note (optional)<textarea name="note" rows="2" maxlength="180" placeholder="How did it go?">'+esc(existing?.note||"")+'</textarea></label><div class="error" id="form-error"></div><button class="button primary" type="submit">'+(existing?"Save changes":"Save activity")+'</button>'+(existing?button("Delete check-in","delete-confirm","button danger"):"")+'</form>');
 }
 function openInvite(){
  const code=snapshot.crew.invite_code;
@@ -146,7 +146,7 @@ document.addEventListener("click",async e=>{
  case "copy-goals":{const p=getProgress(snapshot,snapshot.me,moveDate(selectedWeek,-7));if(p.target){$("#goal-form").elements.miles.value=p.runGoal;$("#goal-form").elements.lifts.value=p.liftGoal;}break}
  case "log":openLog();break;
  case "edit-activity":openLog(id);break;
- case "kind":modalKind=b.dataset.kind;document.querySelectorAll(".checkin-option").forEach(x=>x.classList.toggle("selected",x===b));$("#miles-label").classList.toggle("hidden",modalKind!=="run");$("#log-form").elements.miles.required=modalKind==="run";break;
+ case "kind":modalKind=b.dataset.kind;document.querySelectorAll(".checkin-option").forEach(x=>x.classList.toggle("selected",x===b));$("#miles-label").classList.toggle("hidden",modalKind!=="run");$("#log-form").elements.miles.required=modalKind==="run";$("#lift-title-label").classList.toggle("hidden",modalKind!=="lift");break;
  case "close":closeDialog();break;
  case "delete-confirm":dialog("Delete check-in?",'<p class="hint">This will remove the activity from your log and your group activity.</p>'+button("Delete","delete","button danger")+button("Cancel","close","button ghost"));break;
  case "delete":await mutation(()=>db.deleteActivity(modalId),"Check-in deleted");break;
@@ -168,7 +168,7 @@ document.addEventListener("submit",async e=>{
  const f=e.target;if(!["goal-form","log-form","name-form","auth-form","crew-form"].includes(f.id))return;e.preventDefault();if(busy)return;
  const data=Object.fromEntries(new FormData(f));
  if(f.id==="goal-form")await mutation(()=>db.saveGoal(selectedWeek,data.miles,data.lifts),"Goals saved");
- if(f.id==="log-form")await mutation(()=>db.saveActivity(validateActivity({kind:modalKind,miles:data.miles,activity_date:data.date,note:data.note},localDate(),myStart()),modalId),modalId?"Check-in updated":"Checked in!");
+ if(f.id==="log-form")await mutation(()=>db.saveActivity(validateActivity({kind:modalKind,miles:data.miles,activity_date:data.date,note:data.note,title:data.title},localDate(),myStart()),modalId),modalId?"Activity updated":"Activity saved");
  if(f.id==="name-form")await mutation(()=>db.setName(data.name),"Name updated");
  if(f.id==="crew-form")await mutation(()=>crewMode==="create"?db.createCrew(data.name,data.crew):db.joinCrew(data.name,data.code),"Welcome to your group",false);
  if(f.id==="auth-form"){
