@@ -49,9 +49,9 @@ function seed(){
  const targets=[[12,3],[24,4],[7,3],[10,3],[5,2]];
  const goals=members.map((m,i)=>({user_id:m.user_id,week_start:w,run_miles:targets[i][0],lift_sessions:targets[i][1]}));
  const activities=[["me","run",4,w,"Easy miles"],["d1","run",7,w,"Morning run"],["d2","run",2,w,"First run of the week"],["d3","lift",0,w,""],["me","lift",0,prior,""],["d1","lift",0,prior,""],["d4","rest",0,prior,"Recovery day"],["d3","run",3,prior,""]].map((a,i)=>({id:"demo-"+i,user_id:a[0],kind:a[1],miles:a[2],activity_date:a[3],note:a[4],created_at:a[3]+"T15:00:00Z",reactions:[]}));
- return {me:"me",crew:{name:"Road to Fairfield",invite_code:"DEMO ONLY",id:"demo"},members,goals,activities};
+ return {me:"me",crew:{name:"Fairfield Half",invite_code:"DEMO ONLY",id:"demo"},members,goals,activities};
 }
-function getDemo(){try{return JSON.parse(localStorage.getItem(DEMO_KEY))||seed()}catch{return seed()}}
+function getDemo(){try{const d=JSON.parse(localStorage.getItem(DEMO_KEY))||seed();if(d.crew?.name==="Road to Fairfield")d.crew.name="Fairfield Half";return d}catch{return seed()}}
 function saveDemo(d){localStorage.setItem(DEMO_KEY,JSON.stringify(d));return d;}
 const demoMutation=fn=>{const d=getDemo();fn(d);return saveDemo(d)};
 export function resetDemo(){localStorage.removeItem(DEMO_KEY);return saveDemo(seed())}

@@ -1,4 +1,4 @@
--- Road to Fairfield. Run once in the Supabase SQL Editor of a NEW project.
+-- Fairfield Half. Run once in the Supabase SQL Editor of a NEW project.
 -- No personal data or keys are included. All access to these tables is
 -- through narrowly scoped authenticated RPC functions below.
 begin;

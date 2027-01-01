@@ -1,5 +1,5 @@
 {
-  "id": "./", "name": "Road to Fairfield", "short_name": "Fairfield",
+  "id": "./", "name": "Fairfield Half", "short_name": "Fairfield Half",
   "start_url": "./", "scope": "./", "display": "standalone",
   "background_color": "#101416", "theme_color": "#101416",
   "description": "Train at your own pace. Show up for your crew.",

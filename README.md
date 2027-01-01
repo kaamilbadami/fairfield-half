@@ -1,4 +1,4 @@
-# Road to Fairfield
+# Fairfield Half
 
 A mobile-first social fitness app for a small running crew training for the June 6, 2027 Fairfield Half Marathon. Everyone follows their own training plan. The app tracks weekly promises, not who runs the most.
 
