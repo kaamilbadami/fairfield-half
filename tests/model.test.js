@@ -1,0 +1,44 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {weekStart,weekEnd,moveDate,dayDiff,daysUntilRace,percent,getProgress,validateActivity,validateGoal} from "../docs/model.js";
+test("Monday-to-Sunday weeks cross year and month boundaries",()=>{
+ assert.equal(weekStart("2027-01-01"),"2026-12-28");
+ assert.equal(weekEnd("2026-12-28"),"2027-01-03");
+ assert.equal(moveDate("2027-03-14",1),"2027-03-15");
+ assert.equal(weekStart("2027-01-04"),"2027-01-04");
+});
+test("race day countdown",()=>{
+ assert.equal(daysUntilRace("2027-01-01"),156);
+ assert.equal(daysUntilRace("2027-06-06"),0);
+ assert.equal(daysUntilRace("2027-06-07"),0);
+ assert.equal(dayDiff("2027-03-13","2027-03-15"),2);
+});
+test("progress caps at 100%, never rewards overshooting or rounds up early",()=>{
+ assert.equal(percent(12,10),100);
+ assert.equal(percent(9.99,10),99);
+ assert.equal(percent(0,0),null);
+});
+const snapshot={
+ goals:[{user_id:"a",week_start:"2026-12-28",run_miles:8,lift_sessions:2},{user_id:"b",week_start:"2026-12-28",run_miles:4,lift_sessions:1}],
+ activities:[
+ {user_id:"a",kind:"run",miles:6,activity_date:"2027-01-01"},{user_id:"a",kind:"run",miles:2,activity_date:"2027-01-02"},
+ {user_id:"a",kind:"run",miles:40,activity_date:"2027-01-04"},{user_id:"a",kind:"lift",miles:0,activity_date:"2026-12-31"},
+ {user_id:"b",kind:"run",miles:2,activity_date:"2027-01-01"},{user_id:"b",kind:"rest",miles:0,activity_date:"2027-01-02"}]};
+test("different users' weekly mileage goals are independent",()=>{
+ const a=getProgress(snapshot,"a","2026-12-28"),b=getProgress(snapshot,"b","2026-12-28");
+ assert.equal(a.miles,8);assert.equal(a.lifts,1);assert.equal(a.score,75);assert.equal(a.complete,false);
+ assert.equal(b.miles,2);assert.equal(b.score,25);assert.equal(b.lifts,0);
+});
+test("no prescribed goal and no-target week are not scored as failures",()=>{
+ assert.equal(getProgress(snapshot,"c","2026-12-28").score,null);
+ snapshot.goals.push({user_id:"c",week_start:"2026-12-28",run_miles:0,lift_sessions:0});
+ const c=getProgress(snapshot,"c","2026-12-28");assert.equal(c.score,null);assert.equal(c.rp,null);
+});
+test("input validation rejects future activity, invalid dates, invalid targets",()=>{
+ assert.throws(()=>validateActivity({kind:"run",miles:-1,activity_date:"2027-01-01"},"2027-01-02"));
+ assert.throws(()=>validateActivity({kind:"run",miles:2,activity_date:"2027-01-03"},"2027-01-02"));
+ assert.throws(()=>validateActivity({kind:"run",miles:2,activity_date:"2027-02-30"},"2027-03-01"));
+ assert.throws(()=>validateGoal(3,1.2));
+ assert.deepEqual(validateGoal(9.25,2),{run_miles:9.25,lift_sessions:2});
+ assert.equal(validateActivity({kind:"lift",miles:50,activity_date:"2027-01-01"},"2027-01-02").miles,0);
+});

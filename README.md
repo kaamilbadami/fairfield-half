@@ -1,2 +1,51 @@
-# fairfield-half
-Social fitness accountability app for half-marathon training
+# Road to Fairfield
+
+A mobile-first social fitness app for a small running crew training for the June 6, 2027 Fairfield Half Marathon. Everyone follows their own training plan. The app tracks weekly promises, not who runs the most.
+
+## What's included
+
+- Individual mileage and lifting-session goals for each Monday–Sunday week, editable at any time.
+- Simple run, lift and recovery check-ins; no sets/reps or GPS required.
+- Private invite-code crews (including groups of 5+), individual progress, activity feed, kudos and editable activity history.
+- Race countdown, home-screen installation and a responsive mobile layout.
+- Local demo with clearly labeled fictional data; it never sends demo activity to a server.
+
+## Try the demo
+
+No API keys or dependencies needed. From the repo folder:
+
+```sh
+npm run dev
+```
+
+Open http://localhost:8000. Alternatively, use any static file server pointed at `docs`. Demo data is saved to the current browser only. Demo mode is **not** a live group.
+
+```sh
+npm test
+npm run build
+```
+
+## Configure actual shared data
+
+1. Create a new [Supabase](https://supabase.com/) project in your account.
+2. In its SQL Editor, run `supabase/schema.sql` once. It creates the tables and authenticated RPC functions. It does not contain any personal data.
+3. Enable email/password auth in Supabase Authentication. Use your deployed URL as the Site URL (and add your local preview URL to allowed redirects if testing signups locally). Supabase may require email confirmation; consider configuring custom SMTP before inviting the crew so confirmation emails get delivered to everyone.
+4. Copy the project's HTTPS URL and **public publishable key** (or legacy public `anon` key). Never use a service-role key, database password or `sb_secret_` key in this app.
+5. Choose a deployment route below. When correctly configured, the app shows account creation/sign-in, not the fictional demo. Create your crew, copy the invite link, and use a separate email account to test joining it and cross-device activity syncing before inviting friends.
+
+### Vercel (recommended for a private repository)
+Import this GitHub repository in your Vercel account as a new Hobby project. The included `vercel.json` specifies the static build and output directory. Add these build environment variables:
+
+- `SUPABASE_URL`
+- `SUPABASE_PUBLISHABLE_KEY`
+
+Deploy, then put the live site URL into Supabase Authentication URL Configuration. Redeploy if environment values change. Hobby hosting and Supabase's free-tier limits are subject to their current terms.
+
+### GitHub Pages (public repository alternative)
+In GitHub repository Settings → Pages, set Source to Deploy from a branch, branch `main`, folder `/docs`. To connect real storage, set `window.FAIRFIELD_CONFIG` in `docs/config.js` to your project URL and only its public publishable/anon key. These two values are designed to be public; the backend enforces access. Do not commit anything else from your Supabase credentials. The site will be public to load, but crew records require sign-in and membership. This route may require a public repository or a qualifying GitHub plan.
+
+## Privacy and scope
+
+All five tables have row-level security enabled and direct client permissions revoked. Authenticated RPCs derive the caller from `auth.uid()`; only same-crew data is returned, and only the caller's own goals/check-ins are editable. A high-entropy invite code is the membership gate. All crew members can share the invite code. Do not post it publicly.
+
+This is a first version: no automatic Strava sync, Apple Health integration, training prescriptions, push notifications, money stakes, password reset UI or admin-managed training plans. The home-screen app uses HTTPS and caches its static shell, but live group data requires a network connection. Account and crew deletion can be handled through Supabase administration. The code is not a substitute for testing the live backend and its security before broad use.
