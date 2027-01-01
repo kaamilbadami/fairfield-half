@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {weekStart,weekEnd,moveDate,dayDiff,daysUntilRace,percent,getProgress,validateActivity,validateGoal} from "../docs/model.js";
+import {weekStart,weekEnd,moveDate,dayDiff,daysUntilRace,percent,getProgress,validateActivity,validateGoal,trackingDays,trackingWeekLabel,firstTrackingWeek} from "../docs/model.js";
 test("Monday-to-Sunday weeks cross year and month boundaries",()=>{
  assert.equal(weekStart("2027-01-01"),"2026-12-28");
  assert.equal(weekEnd("2026-12-28"),"2027-01-03");
@@ -41,4 +41,15 @@ test("input validation rejects future activity, invalid dates, invalid targets",
  assert.throws(()=>validateGoal(3,1.2));
  assert.deepEqual(validateGoal(9.25,2),{run_miles:9.25,lift_sessions:2});
  assert.equal(validateActivity({kind:"lift",miles:50,activity_date:"2027-01-01"},"2027-01-02").miles,0);
+});
+
+test("account creation starts a partial week and excludes earlier activity",()=>{
+ const start="2027-01-01",w="2026-12-28";
+ assert.equal(firstTrackingWeek(start),w);
+ assert.equal(trackingWeekLabel(w,start),"Jan 1 – Jan 3");
+ assert.deepEqual(trackingDays(w,start).map(d=>d.date),["2027-01-01","2027-01-02","2027-01-03"]);
+ assert.throws(()=>validateActivity({kind:"run",miles:2,activity_date:"2026-12-31"},"2027-01-02",start));
+ assert.equal(validateActivity({kind:"run",miles:2,activity_date:start},"2027-01-02",start).miles,2);
+ const s={members:[{user_id:"a",start_date:start}],goals:[],activities:[{user_id:"a",kind:"run",miles:5,activity_date:"2026-12-31"},{user_id:"a",kind:"run",miles:2,activity_date:start}]};
+ assert.equal(getProgress(s,"a",w).miles,2);
 });
