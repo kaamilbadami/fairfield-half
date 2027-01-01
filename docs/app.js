@@ -118,7 +118,7 @@ function stat(kind,p){
  const remain=goal>0?(value>=goal?"Goal met":numberFmt(goal-value)+(run?" mi":" lifts")+" left"):"";
  return '<section class="card stat" style="--accent:'+accent+'"><div class="stat-name">'+icon(kind)+(run?"Running":"Lifting")+'</div><div class="stat-value">'+numberFmt(value)+' <small>'+(goal===null?(run?"mi":"sessions"):"/ "+numberFmt(goal)+(run?" mi":" lifts"))+'</small></div>'+progressBar(pct,accent)+'<div class="progress-meta"><span>'+esc(noTarget)+'</span><strong>'+esc(remain)+'</strong></div>'+(run&&p.strava?'<p class="hint">Strava · only visible to you</p>':"")+'</section>';
 }
-function weekStrip(p){const days=trackingDays(selectedWeek,myStart());return '<div class="week-strip" style="grid-template-columns:repeat('+Math.max(1,days.length)+',1fr)">'+days.map(({date:d,weekday:i})=>{const today=d===localDate(),acts=p.acts.filter(a=>a.activity_date===d),work=acts.some(a=>a.kind!=="rest"),rest=acts.length&&!work;return '<div class="week-day'+(today?" today":"")+'"><span>'+["M","T","W","T","F","S","S"][i]+'</span><span class="day-icon'+(work?" done":rest?" rest":"")+'" title="'+esc(shortDate(d))+'">'+(work?icon("check"):rest?icon("rest"):parseInt(d.slice(-2),10))+'</span></div>'}).join("")+'</div>'}
+function weekStrip(p){const days=trackingDays(selectedWeek,myStart());return '<div class="week-strip" style="grid-template-columns:repeat('+Math.max(1,days.length)+',1fr)">'+days.map(({date:d,weekday:i})=>{const today=d===localDate(),acts=p.acts.filter(a=>a.activity_date===d),work=acts.some(a=>a.kind!=="rest"),rest=acts.length&&!work,missed=d<localDate()&&!acts.length&&(!personalSync?.connected||(personalSync.week===selectedWeek&&personalSync.ready));return '<div class="week-day'+(today?" today":"")+'"><span>'+["M","T","W","T","F","S","S"][i]+'</span><span class="day-icon'+(work?" done":rest?" rest":missed?" missed":"")+'" title="'+esc(shortDate(d))+'">'+(work?icon("check"):rest?icon("rest"):missed?icon("x"):parseInt(d.slice(-2),10))+'</span></div>'}).join("")+'</div>'}
 function memberRow(m){
  const p=getProgress(snapshot,m.user_id,selectedWeek),mine=m.user_id===snapshot.me;
  const line=(label,val,goal,pct,accent)=>'<div class="member-line"><span>'+label+'</span>'+progressBar(pct,accent)+'<strong>'+numberFmt(val)+(goal===null?" · no goal":" / "+numberFmt(goal))+'</strong></div>';
@@ -133,8 +133,10 @@ function crewCard(){return '<section class="card stack"><div class="section-head
 function feedCard(n=5){const acts=sortedActs().slice(0,n);return '<section class="card stack"><div class="section-head"><h2>Recent check-ins</h2>'+button("All activity","activity","button compact ghost")+'</div><div class="feed-list">'+(acts.length?acts.map(feedItem).join(""):empty("No activity yet."))+'</div></section>'}
 function home(){
  const p=ownProgress(),days=daysUntilRace();
+ const current=selectedWeek===nowWeek(),checked=current&&p.acts.some(a=>a.activity_date===localDate()),syncReady=!personalSync?.connected||(personalSync.week===selectedWeek&&personalSync.ready);
+ const daily=current?'<section class="card stack"><h2>'+ (checked?"Today’s check-in complete":syncReady?"Today’s check-in required":"Checking today’s runs…")+'</h2><p class="hint">'+(checked?"You have recorded training or rest today.":"Run with Strava, log a lift, or confirm a rest day.")+'</p>'+(!checked?button("Log lift / rest","log","button primary","plus"):"")+'</section>':"";
  return '<div class="section-head"><div><h1>Hi, '+esc(me()?.name||"there")+'</h1></div>'+button("Log lift / rest","log","button primary","plus")+'</div>'+
- '<section class="hero"><div><div class="small-label">Race day</div><h2>Fairfield Half</h2><p>Sunday, June 6, 2027 · Fairfield, CT</p></div><div class="countdown"><strong>'+days+'</strong><span>Days to go</span></div></section>'+
+ daily+'<section class="hero"><div><div class="small-label">Race day</div><h2>Fairfield Half</h2><p>Sunday, June 6, 2027 · Fairfield, CT</p></div><div class="countdown"><strong>'+days+'</strong><span>Days to go</span></div></section>'+
  '<div class="section-head"><div><h2>Your week</h2><p class="sub">'+(selectedWeek===nowWeek()?"Current training week":"Selected training week")+'</p></div>'+dateSelector()+'</div>'+
  '<div class="stat-grid">'+stat("run",p)+stat("lift",p)+'</div>'+
  '<section class="card stack"><div class="section-head"><div><h2>Training calendar</h2></div>'+button(p.target?"Edit goals":"Set goals","goals","button compact ghost","edit")+'</div>'+weekStrip(p)+'</section>'+
@@ -246,7 +248,7 @@ function render(){
  const page={home,crew,activity,settings}[view]||home;
  $("#main").innerHTML=page();renderUpdateStatus();
 }
-function setView(v){if(!snapshot?.crew)return;if(stage()!=="ready"&&v!=="settings"){view="home";render();return;}if(v==="log"){openLog();return}view=v;render();if(v==="settings"){checkUpdates(true);refreshStrava();}window.scrollTo({top:0,behavior:"instant"});}
+function setView(v){if(!snapshot?.crew)return;if(stage()!=="ready"&&v!=="settings"){view="home";render();return;}if(v==="log"){openLog();return}view=v;render();if(v==="settings"){checkUpdates(true);refreshStrava();}window.scrollTo({top:0,behavior:"instant"});document.querySelector(".main-shell")?.scrollTo({top:0,behavior:"instant"});}
 function dialog(title,content){$("#dialog-content").innerHTML='<div class="section-head"><h2>'+esc(title)+'</h2><button class="icon-button" data-action="close" aria-label="Close">'+icon("x")+'</button></div>'+content;const d=$("#dialog");if(!d.open)d.showModal();}
 function closeDialog(){if($("#dialog").open)$("#dialog").close();}
 function openGoals(){
