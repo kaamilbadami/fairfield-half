@@ -32,3 +32,23 @@
  .anon #main{min-height:100%;padding-bottom:24px}
 }
 .day-icon.missed{color:var(--danger);border-color:var(--danger)}
+
+/* Standalone uses the OS-provided viewport; ordinary browser pages scroll naturally. */
+@media(max-width:680px){
+ html,body{height:auto;overflow:visible}
+ #shell{position:static;min-height:100dvh;overflow:visible}
+ .main-shell{display:block;overflow:visible}
+ .topbar{min-height:64px;padding-top:0}
+ .bottom-nav:not(.hidden){position:fixed;inset:auto 0 0;padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+ #main{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+ .anon #main{min-height:0;align-content:start;padding:18px}
+ .auth-wrap{min-height:0;place-items:start center}
+}
+@media(max-width:680px) and (display-mode:standalone){
+ html,body{height:100%;overflow:hidden}
+ #shell{position:fixed;inset:0;min-height:0;overflow:hidden}
+ .main-shell{display:flex;overflow-y:auto;min-height:0}
+ .topbar{position:sticky;top:0;min-height:calc(64px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top);background:var(--bg)}
+ .bottom-nav:not(.hidden){position:relative;inset:auto;padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+ #main{padding-bottom:24px}
+}
