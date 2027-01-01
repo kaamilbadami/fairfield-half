@@ -218,6 +218,7 @@ function settings(){
  '<section class="card stack"><h2>'+(!db.connected?"Demo mode":"Account")+'</h2><p class="hint">'+(!db.connected?"Example data is saved on this device only. Group sharing is not enabled until the backend is connected.":"Training records are private to your group.")+'</p>'+(!db.connected?button("Reset demo","reset-demo","button danger"):button("Sign out","signout","button danger"))+'</section>';
 }
 function authPage(message=""){
+ if(authMode==="confirm")return '<div class="auth-wrap"><section class="card form-card stack"><h1>Check your email</h1><p class="muted">We sent you a confirmation link. Open it to activate your account, then return to Fairfield Half and sign in.</p><p class="hint">Check your spam folder if you cannot find the email.</p>'+button("Continue to sign in","auth-signin","button primary")+'</section></div>';
  const signup=authMode==="signup";
  return '<div class="auth-wrap"><section class="card form-card stack"><div class="brand"><span class="mark">F<span>↗</span></span><div>FAIRFIELD HALF<span class="brand-sub">JUNE 6, 2027</span></div></div><h1>'+(signup?"Create account":"Sign in")+'</h1><p class="muted">Fairfield Half training group</p>'+(installed()?"":'<section class="card stack"><h2>Install Fairfield Half first</h2><p class="hint"><strong>iPhone:</strong> Open this link in Safari or Chrome, tap Share, then Add to Home Screen. If offered, enable Open as Web App. Open Fairfield Half from your Home Screen to create your account or sign in.</p><p class="hint">You can also continue in your browser.</p></section>')+'<div class="tabs"><button data-action="auth-signin" class="'+(!signup?"selected":"")+'">Sign in</button><button data-action="auth-signup" class="'+(signup?"selected":"")+'">Create account</button></div><form id="auth-form" class="form"><label>Email<input type="email" name="email" autocomplete="email" required placeholder="you@example.com"></label><label>Password<input name="password" type="password" autocomplete="'+(signup?"new-password":"current-password")+'" required minlength="8" placeholder="At least 8 characters"></label><div class="error" id="form-error">'+esc(message)+'</div><button class="button primary" type="submit">'+(signup?"Create account":"Sign in")+'</button></form></section></div>';
 }
@@ -327,7 +328,7 @@ document.addEventListener("submit",async e=>{
  if(f.id==="crew-form")await mutation(()=>crewMode==="create"?db.createCrew(data.name,data.crew):db.joinCrew(data.name,data.code),"Welcome to your group",false);
  if(f.id==="auth-form"){
   busy=true;const submit=f.querySelector('button[type="submit"]');submit.disabled=true;
-  try{const success=await db.auth(authMode,data.email,data.password);if(success){busy=false;await refresh();}else{authMode="signin";render();$("#form-error").style.color="var(--lime)";$("#form-error").textContent="Check your email to confirm your account, then sign in.";}}
+  try{const success=await db.auth(authMode,data.email,data.password);if(success){busy=false;await refresh();}else{authMode="confirm";render();window.scrollTo(0,0);document.querySelector(".main-shell")?.scrollTo(0,0);}}
   catch(err){$("#form-error").textContent=err.message;}finally{busy=false;submit.disabled=false;}
  }
 });
