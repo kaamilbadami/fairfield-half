@@ -1,3 +1,4 @@
 # Fairfield Half local project identity.
 # Production settings remain managed in the Supabase dashboard.
+# Production migrations are deployed by the connected GitHub integration.
 project_id = "fairfield-half"
