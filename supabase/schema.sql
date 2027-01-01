@@ -137,7 +137,7 @@ end $$;
 revoke execute on function public.fairfield_snapshot(),public.fairfield_create_crew(text,text),public.fairfield_join_crew(text,text),public.fairfield_set_name(text),public.fairfield_set_goal(date,numeric,integer),public.fairfield_log(text,numeric,date,text,uuid),public.fairfield_delete_activity(uuid),public.fairfield_react(uuid) from public,anon;
 grant execute on function public.fairfield_snapshot(),public.fairfield_create_crew(text,text),public.fairfield_join_crew(text,text),public.fairfield_set_name(text),public.fairfield_set_goal(date,numeric,integer),public.fairfield_log(text,numeric,date,text,uuid),public.fairfield_delete_activity(uuid),public.fairfield_react(uuid) to authenticated;
 create or replace function public.fairfield_log_v2(activity_kind text,distance numeric,completed_on date,activity_note text,activity_id uuid,activity_title text) returns jsonb
-language plpgsql security definer set search_path='' as $
+language plpgsql security definer set search_path='' as $$
 declare uid uuid:=auth.uid();
 begin
  if uid is null or not exists(select 1 from public.fairfield_members where user_id=uid) then raise exception 'Join a crew first'; end if;
@@ -150,8 +150,15 @@ begin
  if not found then raise exception 'Activity not found'; end if;
  end if;
  return public.fairfield_snapshot();
-end $;
+end $$;
 
 revoke execute on function public.fairfield_log_v2(text,numeric,date,text,uuid,text) from public,anon;
 grant execute on function public.fairfield_log_v2(text,numeric,date,text,uuid,text) to authenticated;
+-- Report the installed app schema version without exposing user data.
+create or replace function public.fairfield_schema_version() returns text
+language sql stable set search_path='' as $$
+ select '20270101203500'::text;
+$$;
+revoke execute on function public.fairfield_schema_version() from public,anon;
+grant execute on function public.fairfield_schema_version() to authenticated;
 commit;
