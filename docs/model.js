@@ -33,10 +33,10 @@ export function validateGoal(miles,lifts){
  if(!Number.isFinite(m)||m<0||m>300||!Number.isInteger(l)||l<0||l>21)throw new Error("Enter a valid nonnegative mileage and lift-session target.");
  return {run_miles:Math.round(m*100)/100,lift_sessions:l};
 }
-export function validateActivity({kind,miles,activity_date,note},today=localDate(),start=null){
+export function validateActivity({kind,miles,activity_date,note,title},today=localDate(),start=null){
  const n=Number(miles||0);if(!["run","lift","rest"].includes(kind))throw new Error("Choose an activity.");
  if(kind==="run"&&(!Number.isFinite(n)||n<=0||n>150))throw new Error("Enter a valid positive mileage.");
  if(!/^\d{4}-\d{2}-\d{2}$/.test(activity_date)||Number.isNaN(parseDate(activity_date).getTime())||localDate(parseDate(activity_date))!==activity_date||activity_date>today)throw new Error("Choose a valid date, no later than today.");
  if(start&&activity_date<start)throw new Error("Choose a date on or after your account start date.");
- return {kind,miles:kind==="run"?Math.round(n*100)/100:0,activity_date,note:String(note||"").trim().slice(0,180)};
+ return {kind,miles:kind==="run"?Math.round(n*100)/100:0,activity_date,note:String(note||"").trim().slice(0,180),title:kind==="lift"?String(title||"").trim().slice(0,60):""};
 }
