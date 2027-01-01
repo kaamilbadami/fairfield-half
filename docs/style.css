@@ -20,3 +20,15 @@
  dialog input,dialog textarea,dialog select{font-size:16px;min-width:0;max-width:100%}
 }
 @media(max-width:360px){.hero{padding:14px}.hero h2{font-size:1.6rem}.countdown strong{font-size:2.6rem}.card{padding:12px}.member-lines{margin-left:0}}
+
+/* Use a stable viewport-sized shell; only the content pane scrolls on phones. */
+@media(max-width:680px){
+ html,body{height:100%;overflow:hidden}
+ #shell{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+ .main-shell{flex:1;min-height:0;display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior-y:contain}
+ .topbar{flex-shrink:0;min-height:calc(64px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top);background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none}
+ .bottom-nav:not(.hidden){position:relative;inset:auto;flex-shrink:0;padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+ #main{padding-bottom:24px;width:100%}
+ .anon #main{min-height:100%;padding-bottom:24px}
+}
+.day-icon.missed{color:var(--danger);border-color:var(--danger)}
