@@ -68,3 +68,20 @@ After creating an account and joining a group, connect Strava (required), grant 
 
 Before inviting friends, verify in Supabase that migration 20270101213000 and function fairfield-strava deployed, verify webhook registration and cron runs, connect the owner's account, compare synced runs with Strava, test an edit/deletion and disconnect/reconnect. No personal account/billing secrets are required by the browser.
 
+
+## Product roadmap
+
+Fairfield Half is the group's first challenge, not necessarily its permanent identity. Prioritize a reliable, low-friction experience for the five friends before expanding scope.
+
+### Near term — Fairfield Half
+- Validate onboarding, iPhone installation, Strava sync and daily check-ins with the group.
+- Add opt-in push notifications and personalized reminders for incomplete daily check-ins; avoid duplicate reminders.
+- Evaluate durable daily accountability tracking and shared run-completion check-ins only if Strava's data-sharing rules permit them. Keep imported running statistics private.
+
+### Later — reusable group challenges
+- Allow groups to create named challenges with start/end dates, personal goals, daily or weekly check-ins, progress and reminders.
+- Support running consistency, lifting consistency, daily accountability, group mileage (subject to data permissions), monthly 5Ks, steps and future races.
+- Explore non-fitness challenges: screen time, reading, sleep consistency, focused work, savings and skill practice. Use manual check-ins where appropriate; keep sensitive individual metrics private by default.
+- Consider a broader app name only after the group demonstrates sustained engagement. Preserve existing accounts, groups and challenge history during any transition.
+
+These are planned ideas, not implemented features. Prioritize based on actual group usage and feedback.
