@@ -49,3 +49,17 @@ export function getPersonalProgress(snapshot,userId,week,privateSync){
  const own={...snapshot,activities:[...snapshot.activities.filter(a=>a.user_id!==userId||a.kind!=="run"),...privateRuns]};
  return {...getProgress(own,userId,week),strava:true,stravaReady:!!ready};
 }
+
+
+// Demo mode has no real Strava account. Production requires an owner-verified
+// connection, then one initial weekly goal; existing goals remain valid.
+export function onboardingStage(snapshot,privateSync,owner,enabled=true){
+ if(!enabled||!snapshot?.crew)return "ready";
+ if(owner!==snapshot.me||typeof privateSync?.connected!=="boolean")return "checking";
+ if(!privateSync.connected)return "connect";
+ return snapshot.goals.some(g=>g.user_id===snapshot.me)?"ready":"goals";
+}
+export function validateManualCheckIn(activity){
+ if(!["lift","rest"].includes(activity.kind))throw new Error("Add runs in Strava. They sync automatically.");
+ return activity;
+}
