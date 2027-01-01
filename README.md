@@ -5,7 +5,7 @@ A mobile-first social fitness app for a small running group training for the Jun
 ## What's included
 
 - Individual mileage and lifting-session goals for each Monday–Sunday week, editable at any time.
-- Simple run, lift and recovery check-ins; no sets/reps or GPS required.
+- Simple run, lift and rest-day check-ins; no sets/reps or GPS required.
 - Private invite-code groups (including groups of 5+), individual progress, activity feed, kudos and editable activity history.
 - Race countdown, home-screen installation and a responsive mobile layout.
 - Local demo with clearly labeled fictional data; it never sends demo activity to a server.
@@ -54,4 +54,8 @@ This is a first version: no automatic Strava sync, Apple Health integration, tra
 
 The original schema was applied manually to the existing hosted database. Do not rerun `schema.sql` on that project. It remains a complete bootstrap script for a new project; only incremental changes belong in `supabase/migrations/`.
 
-Connect the existing Supabase project to this GitHub repository in Project Settings → Integrations. Use repository root (`.`) as the working directory and enable deployment from `main`. The account-start migration is safe to rerun because it uses CREATE OR REPLACE FUNCTION. Future migrations must use new timestamped files; never edit migrations that have already been applied. Check deployment and migration status in Supabase before assuming a database change is live.
+Connect the existing Supabase project to this GitHub repository in Project Settings → Integrations. Use repository root (`.`) as the working directory and enable deployment from `main`. The account-start migration is safe to rerun because it uses CREATE OR REPLACE FUNCTION. Future migrations must use new timestamped files; never edit migrations that have already been applied. The app shows database compatibility in Settings → App updates.
+
+## Release updates
+
+Every user-facing release must update `docs/release.js` with its UTC release timestamp. Commit that marker after the other release files (or atomically with them). If a release requires a database migration, the migration must update `public.fairfield_schema_version()` to its 14-digit timestamp and the release marker must require that version. Never report a migration as ready until the authenticated status RPC confirms it. The app polls the deployed release marker on launch, on focus, and every minute while visible. The timestamp represents the version's release stamp, not the actual hosting deploy completion time.
