@@ -190,8 +190,8 @@ function weekStrip(p){
  const days=trackingDays(selectedWeek,myStart()),labels={completed:"Completed",missed:"Missed","pending-sync":"Pending sync",upcoming:"Upcoming",due:"Check-in due"};
  return '<div class="week-strip" style="grid-template-columns:repeat('+Math.max(1,days.length)+',1fr)">'+days.map(({date:d,weekday:i})=>{
   const status=dayStatus(d,p),rest=p.acts.some(a=>a.activity_date===d&&a.kind==="rest")&&!p.acts.some(a=>a.activity_date===d&&a.kind!=="rest");
-  return '<div class="week-day'+(d===localDate()?" today":"")+'"><span>'+["M","T","W","T","F","S","S"][i]+'</span><span class="day-icon '+(status==="completed"?(rest?"rest":"done"):status==="missed"?"missed":status==="pending-sync"?"pending-sync":"")+'" aria-label="'+esc(shortDate(d)+" · "+labels[status])+'" title="'+esc(shortDate(d)+" · "+labels[status])+'">'+(status==="completed"?icon(rest?"rest":"check"):status==="missed"?icon("x"):status==="pending-sync"?"…":parseInt(d.slice(-2),10))+'</span></div>';
- }).join("")+'</div><p class="hint">✓ Completed · × Missed · … Pending sync · Number: due or upcoming</p><p class="hint">Check-ins use Eastern time. Missed days are confirmed after the sync grace period.</p>';
+  return '<div class="week-day'+(d===localDate()?" today":"")+'"><span>'+["M","T","W","T","F","S","S"][i]+" "+parseInt(d.slice(-2),10)+'</span><span class="day-icon '+(status==="completed"?(rest?"rest":"done"):status==="missed"?"missed":status==="pending-sync"?"pending-sync":"")+'" aria-label="'+esc(shortDate(d)+" · "+labels[status])+'" title="'+esc(shortDate(d)+" · "+labels[status])+'">'+(status==="completed"?icon(rest?"rest":"check"):status==="missed"?icon("x"):status==="pending-sync"?"…":status==="due"?"○":"–")+'</span></div>';
+ }).join("")+'</div><p class="hint">✓ Done · × Missed · … Syncing · ○ Due · – Upcoming</p><details class="hint"><summary>ⓘ About check-ins</summary><p>A run, lift or confirmed rest day counts. Days use Eastern time. Missed days are confirmed after the sync grace period.</p></details>';
 }
 function memberRow(m){
  const p=getProgress(snapshot,m.user_id,selectedWeek),mine=m.user_id===snapshot.me;
@@ -213,7 +213,7 @@ function home(){
  daily+'<section class="hero"><div><div class="small-label">Race day</div><h2>Fairfield Half</h2><p>Sunday, June 6, 2027 · Fairfield, CT</p></div><div class="countdown"><strong>'+days+'</strong><span>Days to go</span></div></section>'+
  '<div class="section-head"><div><h2>Your week</h2><p class="sub">'+(selectedWeek===nowWeek()?"Current training week":"Selected training week")+'</p></div>'+dateSelector()+'</div>'+
  '<div class="stat-grid">'+stat("run",p)+stat("lift",p)+'</div>'+
- '<section class="card stack"><div class="section-head"><div><h2>Training calendar</h2></div>'+button(p.target?"Edit goals":"Set goals","goals","button compact ghost","edit")+'</div>'+weekStrip(p)+'</section>'+
+ '<section class="card stack"><div class="section-head"><div><h2>Daily check-ins</h2></div>'+button(p.target?"Edit goals":"Set goals","goals","button compact ghost","edit")+'</div>'+weekStrip(p)+'</section>'+
  '<div class="dashboard-grid">'+crewCard()+feedCard()+'</div>';
 }
 function crew(){
