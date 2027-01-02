@@ -78,6 +78,14 @@ Fairfield Half is the group's first challenge, not necessarily its permanent ide
 - Deploy and validate opt-in Web Push and private daily accountability on real iPhones; verify reminder preferences and no duplicate delivery.
 - Evaluate shared run-completion check-ins only if Strava's data-sharing rules permit them. Keep imported running statistics and derived check-in status private. Do not permanently retain Strava-derived history.
 
+### Next — training consistency and motivation
+- Use a mature, understated training-dashboard aesthetic: dark surfaces, lime accents, clear typography and restrained progress feedback. No XP, levels, cartoon badges, virtual currency, leaderboards, likes or kudos.
+- Add a private consistency heatmap and daily check-in streaks, counting runs, lifts and explicit rest equally. Pending sync must not break a streak or be counted as a missed day.
+- Show weekly goal history, completion rates and personal training milestones (such as longest run and highest weekly mileage), only where permitted by Strava's current terms. Fetch historical running data on demand; do not permanently retain prohibited derived history. Show unavailable history honestly.
+- Provide concise weekly training recaps and a race preparation timeline; build on existing notification preferences rather than increasing notification frequency.
+- Explore collective lifting targets and other shared challenges without exposing private running data or incentivizing overtraining.
+- Sequence: validate scheduled reminders and group onboarding first, then introduce private consistency views, weekly history and milestones, followed by collective challenges.
+
 ### Later — reusable group challenges
 - Allow groups to create named challenges with start/end dates, personal goals, daily or weekly check-ins, progress and reminders.
 - Support running consistency, lifting consistency, daily accountability, group mileage (subject to data permissions), monthly 5Ks, steps and future races.
